@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Every show keeps the same cassette and the same handwriting. Both come from its ID,
+/// Every show keeps the same cassette and the same handwriting. Both come from its title,
 /// so nothing has to be stored and a reinstall gives the same shelf of tapes.
+/// (Not from its ID, which is made up when the show is added.)
 enum TapeStyle {
     enum Shell: Equatable {
         case black
@@ -29,17 +30,17 @@ enum TapeStyle {
     private static let box = ["#FFBE34", "#EF4559", "#F1E2C4", "#FF7642", "#A32A60"]
 
     /// Swift’s own hash changes at every launch. This one doesn’t.
-    static func number(_ id: String) -> UInt32 {
+    static func number(_ name: String) -> UInt32 {
         var value: UInt32 = 2_166_136_261
-        for byte in id.utf8 { value = (value ^ UInt32(byte)) &* 16_777_619 }
-        // Stir the bits, or similar IDs all land on the same tape.
+        for byte in name.utf8 { value = (value ^ UInt32(byte)) &* 16_777_619 }
+        // Stir the bits, or similar names all land on the same tape.
         value = (value ^ (value >> 16)) &* 0x85EB_CA6B
         value = (value ^ (value >> 13)) &* 0xC2B2_AE35
         return value ^ (value >> 16)
     }
 
     static func shell(_ show: Podcast) -> Shell {
-        let n = number(show.id)
+        let n = number(show.title)
         switch n % 4 {
         case 0: return .black
         case 1: return .solid(matte(show.tint))
@@ -48,7 +49,7 @@ enum TapeStyle {
         }
     }
 
-    static func hand(_ show: Podcast) -> Hand { hands[Int((number(show.id) >> 9) % 5)] }
+    static func hand(_ show: Podcast) -> Hand { hands[Int((number(show.title) >> 9) % 5)] }
 
     /// Pull a color toward grey and keep it between neon and nearly black.
     static func matte(_ color: Color) -> Color {

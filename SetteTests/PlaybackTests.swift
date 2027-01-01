@@ -67,7 +67,8 @@ final class PlaybackTests: XCTestCase {
     func testShowsKeepTheirTapes() {
         let ids = (0..<200).map { "show-\($0)" }
         let shells = ids.map { TapeStyle.shell(Podcast(id: $0, title: $0, color: "#3399CC")) }
-        XCTAssertEqual(shells, ids.map { TapeStyle.shell(Podcast(id: $0, title: $0, color: "#3399CC")) })
+        // A show that is added again gets a new ID. It should still get its old tape.
+        XCTAssertEqual(shells, ids.map { TapeStyle.shell(Podcast(id: UUID().uuidString, title: $0, color: "#3399CC")) })
         var black = 0
         var solid = 0
         var clear = 0
