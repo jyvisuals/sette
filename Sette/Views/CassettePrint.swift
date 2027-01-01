@@ -31,6 +31,8 @@ struct CassettePrint: View {
 
     /// Whether this cover fills the label when nobody has chosen.
     static func fills(_ image: UIImage) async -> Bool { await PrintShop.labels.fills(image) }
+    /// Print a label ahead of time, for a tape that gets drawn in one go.
+    static func prepare(_ image: UIImage, fill: Double?) async { _ = await PrintShop.labels.render(image, fill: fill) }
     nonisolated static let usualFill = 0.24
 }
 

@@ -42,7 +42,7 @@ struct FeedView: View {
 
     private var episodes: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 3) {
+            LazyVStack(alignment: .leading, spacing: 4) {
                 if model.linking || !model.showsToLink.isEmpty { LinkPanel() }
                 if !model.shelf.previousQueue.isEmpty && !model.feed.contains(where: { $0.id == .next }) {
                     priorQueue
@@ -53,20 +53,10 @@ struct FeedView: View {
                     } else {
                         SectionLabel(section.id.rawValue)
                         ForEach(Array(section.visible.enumerated()), id: \.element.id) { index, entry in
-                            let kind = section.id
                             let lead = model.feed.first(where: { !$0.visible.isEmpty })?.visible.first?.id == entry.id
-                            let slim = kind == .resume && !lead
-                            let join = joint(section.visible, index: index, lead: lead, slim: slim, kind: kind)
-                            EpisodeCard(
-                                episode: entry.episode, show: entry.show,
-                                size: lead ? .lead : (slim ? .slim : .standard),
-                                joint: join,
-                                extra: entry.more > 0
-                                    ? "\(entry.more) more \(kind == .older ? "older" : kind.rawValue.lowercased())" : ""
-                            )
-                            .padding(.top, join == .last ? -3 : 0)
-                            .padding(.bottom, lead ? 5 : 0)
-                            if kind == .week, index == 5, let pick = model.picks.first { PickCard(pick: pick) }
+                            EpisodeCard(episode: entry.episode, show: entry.show, size: lead ? .lead : .standard)
+                                .padding(.bottom, lead ? 2 : 0)
+                            if section.id == .week, index == 5, let pick = model.picks.first { PickCard(pick: pick) }
                         }
                         if section.id == .next && !model.shelf.previousQueue.isEmpty { priorQueue }
                         if !section.folded.isEmpty { folded(section) }
@@ -94,18 +84,6 @@ struct FeedView: View {
             // progress while the listener continues scrolling through the feed.
             Task { await model.refresh(shows) }
         }
-    }
-
-    private func joint(_ entries: [FeedEntry], index: Int, lead: Bool, slim: Bool, kind: SectionKind) -> Joint {
-        guard !lead, !slim, kind != .next else { return .single }
-        let id = entries[index].show.id
-        if index > 0, entries[index - 1].show.id == id,
-            entries[index - 1].id != model.feed.first(where: { !$0.visible.isEmpty })?.visible.first?.id
-        {
-            return .last
-        }
-        if index + 1 < entries.count && entries[index + 1].show.id == id { return .first }
-        return .single
     }
 
     @ViewBuilder private var priorQueue: some View {

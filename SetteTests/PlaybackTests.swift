@@ -326,6 +326,33 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(deck.position, 41, accuracy: 2)
     }
 
+    @MainActor func testTheCopyTakesOverWhenTimesDiffer() async throws {
+        let files = [60, 90].map { _ in
+            FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        }
+        defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
+        try Self.silence(url: files[0], seconds: 60)
+        try Self.silence(url: files[1], seconds: 90)
+        let deck = Deck()
+        deck.skipsAds = true
+        defer { deck.disconnect() }
+        let show = Podcast(id: "local", title: "Field Notes")
+        let episode = Episode(id: "swap", showID: show.id, title: "Room Tone", published: 1, duration: 60, position: 5)
+        deck.load(episode, show: show, source: files[0])
+        for _ in 0..<60 where deck.position < 5.3 { try await Task.sleep(for: .milliseconds(150)) }
+        // A copy waits for a quiet moment.
+        deck.rest(on: files[1], for: "swap")
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(deck.duration, 60, accuracy: 0.5)
+        XCTAssertTrue(deck.playing)
+        // Unless the ads in it can’t be skipped any other way.
+        deck.setAds([AdBreak(start: 4, end: 30)], length: 90, for: "swap")
+        for _ in 0..<60 where deck.position < 30.2 { try await Task.sleep(for: .milliseconds(150)) }
+        XCTAssertEqual(deck.position, 31, accuracy: 2)
+        XCTAssertEqual(deck.duration, 90, accuracy: 0.5)
+        XCTAssertTrue(deck.playing)
+    }
+
     func testCoverColorPicksTheVividShare() throws {
         func picture(_ parts: [(UIColor, CGFloat)]) throws -> CGImage {
             let size = CGSize(width: 100, height: 100)

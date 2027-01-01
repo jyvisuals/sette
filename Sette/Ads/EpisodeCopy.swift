@@ -122,7 +122,9 @@ private final class Fetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
         received += Int64(data.count)
         guard received >= nextLook, expected < 0 || received < expected else { return }
         nextLook = received * 2
-        if let found = Splices.read(part)?.breaks(whole: false), !found.isEmpty { tell.yield(.soFar(found)) }
+        guard let splices = Splices.read(part), splices.steady else { return }
+        let found = splices.breaks(whole: false)
+        if !found.isEmpty { tell.yield(.soFar(found)) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

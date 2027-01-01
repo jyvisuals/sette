@@ -253,13 +253,7 @@ final class Deck {
 
     func pause() {
         activation?.cancel()
-        // Ticks are half a second apart. Keep the exact spot. Work it out first:
-        // reading the episode halfway through changing it is a crash.
-        let now = player.currentTime().seconds
-        if playing, !isSeeking, player.timeControlStatus == .playing, now.isFinite, now >= 0 {
-            let spot = duration > 0 ? min(now, duration) : now
-            episode?.position = spot
-        }
+        markSpot()
         playing = false
         waiting = false
         runAfterSeek = false
@@ -267,6 +261,15 @@ final class Deck {
         save(force: true)
         useCopy()
         updateSystem()
+    }
+
+    /// Ticks are half a second apart. Keep the exact spot. Work it out first:
+    /// reading the episode halfway through changing it is a crash.
+    private func markSpot() {
+        let now = player.currentTime().seconds
+        guard playing, !isSeeking, player.timeControlStatus == .playing, now.isFinite, now >= 0 else { return }
+        let spot = duration > 0 ? min(now, duration) : now
+        episode?.position = spot
     }
 
     func toggle() { playing ? pause() : play() }
@@ -359,14 +362,14 @@ final class Deck {
 
     /// The breaks to jump over. Empty when they were found in a file that doesn’t match this one.
     private var ads: [AdBreak] {
-        guard skipsAds, !breaks.isEmpty else { return [] }
-        if let adsLength {
-            let length = player.currentItem?.duration.seconds ?? .nan
-            guard length.isFinite && length > 0 ? abs(length - adsLength) < 2 : source?.isFileURL == true else {
-                return []
-            }
-        }
+        guard skipsAds, !breaks.isEmpty, timesMatch else { return [] }
         return breaks.filter { !kept.contains($0) }
+    }
+
+    private var timesMatch: Bool {
+        guard let adsLength else { return true }
+        let length = player.currentItem?.duration.seconds ?? .nan
+        return length.isFinite && length > 0 ? abs(length - adsLength) < 2 : source?.isFileURL == true
     }
 
     /// Ads found in the loaded episode. `length` is that of the whole file, or nil while it is still
@@ -385,6 +388,12 @@ final class Deck {
                     self.tick(self.player.currentTime().seconds)
                 }
             }
+        }
+        // When the bitrate changes along the way, a player can only guess at times in a stream.
+        // The copy has them right, so don’t wait for a quiet moment.
+        if playing, skipsAds, !found.isEmpty, copy != nil, !timesMatch {
+            markSpot()
+            useCopy()
         }
         passAds()
     }

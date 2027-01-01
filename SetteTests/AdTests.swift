@@ -82,7 +82,14 @@ final class AdTests: XCTestCase {
             XCTAssertEqual(whole.pieces.count, 1)
             XCTAssertEqual(whole.duration, 900, accuracy: 0.1)
             XCTAssertEqual(whole.breaks(), [])
+            XCTAssertTrue(whole.steady)
         }
+    }
+
+    func testTwoBitratesAreNotSteady() throws {
+        let found = try splices(ad(300) + ad(30, bitrate: 192) + ad(300))
+        XCTAssertFalse(found.steady)
+        check(found.breaks(), [(300, 330)])
     }
 
     func testAdsBetweenPartsOfAShow() throws {
