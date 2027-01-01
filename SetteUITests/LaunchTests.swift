@@ -40,6 +40,35 @@ import XCTest
         first.press(forDuration: 0.04, thenDragTo: last, withVelocity: .fast, thenHoldForDuration: 0.08)
     }
 
+    func testFastVerticalDragsScrollOverEpisodeCards() throws {
+        launch("-long-feed")
+        let heading = app.staticTexts["Keep going"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        let top = heading.frame.midY
+        let center = app.frame.midY
+
+        // Start on buttons, where a fast first movement used to let the row steal a scroll.
+        func flick(_ distance: CGFloat, drift: CGFloat) throws {
+            let rows = app.buttons.matching(identifier: "play.episode").allElementsBoundByAccessibilityElement
+            let card = try XCTUnwrap(
+                rows.filter { abs($0.frame.midY - center) < 140 }
+                    .min { abs($0.frame.midY - center) < abs($1.frame.midY - center) })
+            let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = start.withOffset(CGVector(dx: drift, dy: distance))
+            start.press(forDuration: 0.035, thenDragTo: end, withVelocity: 2400, thenHoldForDuration: 0.28)
+        }
+
+        for drift: CGFloat in [0, 30] {
+            try flick(-165, drift: drift)
+            XCTAssertTrue(!heading.exists || heading.frame.midY < top - 80)
+            try flick(210, drift: -drift)
+            XCTAssertTrue(heading.waitForExistence(timeout: 4))
+            XCTAssertEqual(heading.frame.midY, top, accuracy: 12)
+            XCTAssertFalse(app.staticTexts["Next"].exists)
+            XCTAssertFalse(app.buttons["mini.open"].exists)
+        }
+    }
+
     func testSwipesMoveAndUndo() {
         launch()
         horizontal(button("play.episode"), from: 0.35, to: 0.75)

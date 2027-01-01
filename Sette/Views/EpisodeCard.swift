@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum SwipeChoice: String {
     case remove = "Remove"
@@ -20,6 +21,47 @@ enum SwipeChoice: String {
     }
 }
 
+/// A pan that starts vertically belongs to the scroll view. Filtering in onChanged
+/// is too late: the row may have already prevented the list from recognizing it.
+enum SwipeDirection {
+    static func horizontal(_ motion: CGPoint) -> Bool {
+        abs(motion.x) > abs(motion.y) * 1.4
+    }
+}
+
+@available(iOS 18.0, *)
+private struct CardPan: UIGestureRecognizerRepresentable {
+    var changed: (CGFloat) -> Void
+    var ended: (CGPoint?) -> Void
+
+    final class DirectionGate: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let motion = pan.translation(in: pan.view)
+            return SwipeDirection.horizontal(motion == .zero ? pan.velocity(in: pan.view) : motion)
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> DirectionGate { DirectionGate() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let motion = pan.translation(in: pan.view)
+        switch pan.state {
+        case .began, .changed: changed(motion.x)
+        case .ended: ended(motion)
+        case .failed, .cancelled: ended(nil)
+        default: break
+        }
+    }
+}
+
 /// While a card moves, the button underneath the finger moves too. SwiftUI can
 /// still deliver its release as a tap. Remember this on the card, not globally.
 final class CardGesture {
@@ -35,21 +77,61 @@ struct SwipeReveal<Content: View>: View {
     var suggestion = false
     var action: (SwipeChoice) -> Void
     @ViewBuilder var content: () -> Content
-    @State private var width: CGFloat = 1
-    @GestureState private var delta: CGFloat = 0
+    @State private var width: CGFloat = 0
+    @State private var offset: CGFloat = 0
+    @GestureState private var legacyOffset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) var reduced
 
     private func selected(_ x: CGFloat) -> SwipeChoice? {
-        .choice(distance: x / max(1, width), queued: queued, empty: empty, suggestion: suggestion)
+        guard width > 0 else { return nil }
+        return .choice(distance: x / width, queued: queued, empty: empty, suggestion: suggestion)
     }
+
+    private func finish(_ motion: CGPoint?) {
+        interaction.dragging()
+        withAnimation(reduced ? nil : Motion.release) {
+            offset = 0
+            guard let motion, SwipeDirection.horizontal(motion), let result = selected(motion.x) else { return }
+            action(result)
+        }
+    }
+
     var body: some View {
+        if #available(iOS 18.0, *) {
+            card(offset)
+                .gesture(
+                    CardPan(
+                        changed: { x in
+                            interaction.dragging()
+                            offset = x
+                        }, ended: finish))
+        } else {
+            // iOS 17 supports simultaneous drags with the enclosing ScrollView.
+            card(legacyOffset)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 22, coordinateSpace: .global)
+                        .updating($legacyOffset) { value, state, _ in
+                            let motion = CGPoint(x: value.translation.width, y: value.translation.height)
+                            guard SwipeDirection.horizontal(motion) else { return }
+                            interaction.dragging()
+                            state = motion.x
+                        }
+                        .onEnded { value in
+                            let motion = CGPoint(x: value.translation.width, y: value.translation.height)
+                            if SwipeDirection.horizontal(motion) { finish(motion) }
+                        }
+                )
+        }
+    }
+
+    private func card(_ delta: CGFloat) -> some View {
         let hint =
             selected(delta)
             ?? (delta > 0
                 ? (suggestion ? .tryIt : (empty ? .first : .top))
                 : (suggestion ? .skip : (queued ? .unqueue : .remove)))
         let engaged = selected(delta) != nil
-        content()
+        return content()
             .offset(x: delta)
             .background {
                 if abs(delta) > 2 {
@@ -68,31 +150,12 @@ struct SwipeReveal<Content: View>: View {
                     .accessibilityHidden(true)
                 }
             }
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.onAppear { width = proxy.size.width }
-                        .onChange(of: proxy.size.width) { _, w in width = w }
-                }
-            )
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                width = $0
+            }
             .clipped()
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 16)
-                    .updating($delta) { value, state, _ in
-                        if abs(value.translation.width) > abs(value.translation.height) * 1.4 {
-                            state = value.translation.width
-                        }
-                    }
-                    .onChanged { value in
-                        if abs(value.translation.width) > 10 { interaction.dragging() }
-                    }
-                    .onEnded { value in
-                        if abs(value.translation.width) > 10 { interaction.dragging() }
-                        guard abs(value.translation.width) > abs(value.translation.height) * 1.4,
-                            let result = selected(value.translation.width)
-                        else { return }
-                        withAnimation(reduced ? nil : Motion.release) { action(result) }
-                    }
-            )
             .sensoryFeedback(.selection, trigger: selected(delta))
     }
 }

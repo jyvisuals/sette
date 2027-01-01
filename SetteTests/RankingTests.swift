@@ -138,6 +138,17 @@ final class RankingTests: XCTestCase {
         XCTAssertEqual(ListeningFilter("30 minutes").results(shelf, now: now).map(\.id), ["a", "b"])
     }
 
+    func testSwipeDirectionYieldsVerticalAndAmbiguousDrags() {
+        XCTAssertFalse(SwipeDirection.horizontal(.zero))
+        for sign: CGFloat in [-1, 1] {
+            XCTAssertFalse(SwipeDirection.horizontal(CGPoint(x: 0, y: sign * 40)))
+            XCTAssertFalse(SwipeDirection.horizontal(CGPoint(x: sign * 13, y: -24)))
+            XCTAssertFalse(SwipeDirection.horizontal(CGPoint(x: 14, y: sign * 10)))
+            XCTAssertTrue(SwipeDirection.horizontal(CGPoint(x: sign * 15, y: 10)))
+            XCTAssertTrue(SwipeDirection.horizontal(CGPoint(x: sign * 40, y: 0)))
+        }
+    }
+
     func testSwipeThresholdsAndDiscoverParity() {
         let normal = { SwipeChoice.choice(distance: $0, queued: false, empty: false, suggestion: false) }
         XCTAssertNil(normal(0.24))

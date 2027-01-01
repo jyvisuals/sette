@@ -20,12 +20,7 @@ struct FeedView: View {
                 }
             }
             .padding(.horizontal, 17).padding(.top, 7).padding(.bottom, 5)
-            if model.refreshing {
-                HStack {
-                    ProgressView().controlSize(.mini)
-                    Text(model.refreshStatus).font(.caption).foregroundStyle(Color.quieter)
-                }.padding(.vertical, 6)
-            }
+            FeedRefreshStatus()
             if model.shelf.isEmpty { EmptyLibrary() } else if model.showsMode { ShowsView() } else { episodes }
         }
     }
@@ -136,6 +131,20 @@ struct FeedView: View {
         }
         if isOpen {
             ForEach(section.folded) { entry in EpisodeCard(episode: entry.episode, show: entry.show, size: .slim) }
+        }
+    }
+}
+
+/// Keep progress changes local so the list and its in-flight refresh stay mounted.
+private struct FeedRefreshStatus: View {
+    @Environment(Session.self) var model
+
+    var body: some View {
+        if model.refreshing {
+            HStack {
+                ProgressView().controlSize(.mini)
+                Text(model.refreshStatus).font(.caption).foregroundStyle(Color.quieter)
+            }.padding(.vertical, 6)
         }
     }
 }

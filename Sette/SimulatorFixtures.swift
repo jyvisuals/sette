@@ -52,6 +52,14 @@
                     played: index < 4 ? instant - Double(index + 1) * 3600 : 0,
                     notes: String(repeating: notes, count: 8))
                 try await library.insertEpisode(episode)
+                if ProcessInfo.processInfo.arguments.contains("-long-feed") {
+                    for day in [5, 9, 15, 32, 45] {
+                        try await library.insertEpisode(
+                            Episode(
+                                id: "extra-\(index)-\(day)", showID: id, title: "Dispatch \(day)",
+                                published: instant - Double(day) * .day, duration: 1440))
+                    }
+                }
                 for history in 1...4 {
                     let old = Episode(
                         id: "past-\(index)-\(history)", showID: id, title: "A previous story, part \(history)",
