@@ -23,6 +23,37 @@ final class PlaybackTests: XCTestCase {
         XCTAssertGreaterThan(TapeMotion.frame(.eject, at: 1).lift, 1.4)
     }
 
+    /// The feed’s tapes are pictures. Each is drawn once, and only kept once it has its cover.
+    @MainActor func testSmallTapesAreDrawnOnceAndKept() async throws {
+        let paints: [UIColor] = [.systemTeal, .systemRed, .systemIndigo, .black, .white, .systemYellow]
+        let covers = paints.map { paint in
+            let setup = UIGraphicsImageRendererFormat()
+            setup.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512), format: setup).image { c in
+                paint.setFill()
+                c.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+                UIColor.gray.setFill()
+                c.fill(CGRect(x: 60, y: 200, width: 390, height: 120))
+            }
+        }
+        var slowest = Duration.zero
+        for (index, cover) in covers.enumerated() {
+            let show = Podcast(id: "small-\(index)", title: "Small \(index)", artwork: "https://example.org/a.jpg")
+            let key = UUID().uuidString
+            let bare = await TapeShelf.draw(show, cover: nil, fill: nil, pixels: 294, key: key)
+            XCTAssertNotNil(bare)
+            XCTAssertNil(TapeShelf.cached(key))
+            let began = ContinuousClock.now
+            let drawn = await TapeShelf.draw(show, cover: cover, fill: nil, pixels: 294, key: key)
+            slowest = max(slowest, began.duration(to: .now))
+            let image = try XCTUnwrap(drawn)
+            XCTAssertEqual(image.size.width * image.scale, 294, accuracy: 1)
+            XCTAssertEqual(image.size.height * image.scale, 294 * 252.5 / 400, accuracy: 1)
+            XCTAssertNotNil(TapeShelf.cached(key))
+        }
+        print("small tape, slowest:", slowest)
+    }
+
     func testFirstTapeDropsIntoAnOpenDeck() {
         for t in [0, 0.2, 0.32] {
             let waiting = TapeMotion.frame(.insert, at: t)
