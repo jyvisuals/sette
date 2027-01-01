@@ -13,13 +13,16 @@ struct DeckBay: View {
                 with: .metal(486, 248, 441, 0x45383D, 0x1A151D, 0x09070E))
 
             for x: CGFloat in [19, 859] {
-                context.fill(panel(x, 106, 23, 317, 3), with: .horizontal(x, x + 22, 0x17151B, 0x373135, 0x19171D))
-                for i in 0..<27 {
-                    context.fill(panel(x + 2, 111 + CGFloat(i) * 11, 18, 3, 1), with: .paint(0x0A0811))
+                // The notes arrow sits over the other end.
+                if x == 19 {
+                    context.fill(panel(x, 106, 23, 317, 3), with: .horizontal(x, x + 22, 0x17151B, 0x373135, 0x19171D))
+                    for i in 0..<27 {
+                        context.fill(panel(x + 2, 111 + CGFloat(i) * 11, 18, 3, 1), with: .paint(0x0A0811))
+                    }
+                    context.fill(panel(x + 3, 354, 16, 77, 3), with: .paint(0x100D14))
                 }
                 context.fill(disc(x + 11, 68, 11), with: .paint(0x3D343A))
                 context.fill(disc(x + 11, 68, 7), with: .paint(0x0B0910))
-                context.fill(panel(x + 3, 354, 16, 77, 3), with: .paint(0x100D14))
             }
             context.fill(panel(175, 16, 550, 13, 3), with: .paint(0x3A3134, 0.32))
             context.fill(panel(231, 19, 438, 5, 2), with: .paint(0x0A080D))

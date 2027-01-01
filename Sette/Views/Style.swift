@@ -78,7 +78,7 @@ extension Podcast {
     }
 
     var wash: Color {
-        let base = stripe.brightness < 0.19 ? tile : stripe
+        let base = !coverColor.isEmpty ? Color(hex: coverColor) : (stripe.brightness < 0.19 ? tile : stripe)
         let hue = base.channels
         if max(hue.r, hue.g, hue.b) - min(hue.r, hue.g, hue.b) < 0.12 || base.brightness < 0.13 {
             return Color(hex: "#83474E")

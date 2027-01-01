@@ -58,6 +58,10 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>CaveatBrush-Regular.ttf</string>
+		<string>GochiHand-Regular.ttf</string>
+		<string>Kalam-Bold.ttf</string>
+		<string>PatrickHand-Regular.ttf</string>
+		<string>PermanentMarker-Regular.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

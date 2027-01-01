@@ -270,6 +270,7 @@ struct ShowView: View {
     @State private var removed = false
     @State private var removedCount = 0
     @State private var loading = true
+    @State private var adjusting = false
     private var show: Podcast? { model.shelf.shows[id] }
     var body: some View {
         ScrollView {
@@ -326,6 +327,7 @@ struct ShowView: View {
                         Button(show.subscribed ? "Remove show" : "Follow show") { follow(show) }
                         Button(show.favorite ? "Unstar" : "Star") { model.adjustShow(show) { $0.favorite.toggle() } }
                         Button(show.deep ? "Make easy" : "Make deep") { model.adjustShow(show) { $0.deep.toggle() } }
+                        if !show.artwork.isEmpty { Button("Adjust tape art") { adjusting = true } }
                         if !show.feed.isEmpty {
                             Button("Refresh episodes") { Task { await model.refresh([show]) } }
                         }
@@ -335,6 +337,7 @@ struct ShowView: View {
                 }
             }
         }
+        .sheet(isPresented: $adjusting) { if let show { AdjustTapeView(show: show) } }
         .refreshable { if let show { await model.refresh([show]) } }
         .task(id: "\(model.revision)-\(search)-\(limit)-\(removed)") { await load() }
     }

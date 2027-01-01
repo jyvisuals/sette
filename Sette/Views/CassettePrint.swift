@@ -4,23 +4,49 @@ import SwiftUI
 struct CassettePrint: View {
     let image: UIImage
     var jacket = false
-    @State private var printImage: (source: UIImage, result: UIImage)?
+    /// Nil leaves the choice to the cover. 0…1 fills the label and slides the art. Below zero never fills.
+    var fill: Double?
+    @State private var printImage: (source: UIImage, fill: Double?, result: UIImage)?
 
     private var cache: PrintShop { jacket ? .jackets : .labels }
 
     var body: some View {
         Group {
-            if let result = printImage?.source === image ? printImage?.result : cache.cached(image) {
+            if let now = printImage, now.source === image, now.fill == fill {
+                Image(uiImage: now.result).resizable()
+            } else if let result = cache.cached(image, fill: fill) {
                 Image(uiImage: result).resizable()
+            } else if let last = printImage, last.source === image {
+                Image(uiImage: last.result).resizable()
             } else {
                 Image(uiImage: image).resizable().scaledToFill()
             }
         }
-        .task(id: ObjectIdentifier(image)) {
-            if let result = await cache.render(image), !Task.isCancelled {
-                printImage = (image, result)
+        .task(id: PrintKey(image, fill: fill)) {
+            if let result = await cache.render(image, fill: fill), !Task.isCancelled {
+                printImage = (image, fill, result)
             }
         }
+    }
+
+    /// Whether this cover fills the label when nobody has chosen.
+    static func fills(_ image: UIImage) async -> Bool { await PrintShop.labels.fills(image) }
+    nonisolated static let usualFill = 0.24
+}
+
+private final class PrintKey: NSObject, Sendable {
+    private let image: UIImage
+    private let fill: Double?
+
+    init(_ image: UIImage, fill: Double?) {
+        self.image = image
+        self.fill = fill
+    }
+
+    override var hash: Int { ObjectIdentifier(image).hashValue ^ (fill?.hashValue ?? 1) }
+    override func isEqual(_ object: Any?) -> Bool {
+        guard let other = object as? PrintKey else { return false }
+        return other.image === image && other.fill == fill
     }
 }
 
@@ -29,25 +55,40 @@ private actor PrintShop {
     static let labels = PrintShop(jacket: false)
     static let jackets = PrintShop(jacket: true)
     private let jacket: Bool
-    nonisolated(unsafe) private let images: NSCache<UIImage, UIImage> = {
-        let cache = NSCache<UIImage, UIImage>()
+    private var last: (image: UIImage, artwork: CGImage, fit: CoverFit)?
+    nonisolated(unsafe) private let images: NSCache<PrintKey, UIImage> = {
+        let cache = NSCache<PrintKey, UIImage>()
         cache.totalCostLimit = 12 * 1024 * 1024
         return cache
     }()
 
     init(jacket: Bool) { self.jacket = jacket }
 
-    nonisolated func cached(_ image: UIImage) -> UIImage? { images.object(forKey: image) }
+    nonisolated func cached(_ image: UIImage, fill: Double?) -> UIImage? {
+        images.object(forKey: PrintKey(image, fill: fill))
+    }
 
-    func render(_ image: UIImage) -> UIImage? {
-        if let hit = cached(image) { return hit }
-        guard !Task.isCancelled, let source = image.cgImage else { return nil }
+    func fills(_ image: UIImage) -> Bool { study(image)?.fit.busy ?? false }
+
+    private func study(_ image: UIImage) -> (artwork: CGImage, fit: CoverFit)? {
+        if let last, last.image === image { return (last.artwork, last.fit) }
+        guard let source = image.cgImage else { return nil }
         // Older RSS art occasionally arrives as a rectangle. Use the same centered square in
         // the analysis and the print so the lettering stays in proportion.
         let side = min(source.width, source.height)
         let square = CGRect(x: (source.width - side) / 2, y: (source.height - side) / 2, width: side, height: side)
         let artwork = source.width == source.height ? source : (source.cropping(to: square) ?? source)
         let fit = CoverFit.scan(artwork)
+        guard !Task.isCancelled else { return nil }
+        last = (image, artwork, fit)
+        return (artwork, fit)
+    }
+
+    func render(_ image: UIImage, fill: Double?) -> UIImage? {
+        if let hit = cached(image, fill: fill) { return hit }
+        guard !Task.isCancelled, let source = image.cgImage, let (artwork, fit) = study(image) else { return nil }
+        var slide: Double? = fit.busy ? CassettePrint.usualFill : nil
+        if let fill { slide = fill < 0 ? nil : min(1, fill) }
         let original = UIImage(cgImage: artwork)
         guard !Task.isCancelled else { return nil }
         let size = jacket ? CGSize(width: 574, height: 320) : CGSize(width: 736, height: 364)
@@ -62,11 +103,11 @@ private actor PrintShop {
                 fit.jacket(original)
             } else {
                 context.translateBy(x: -32, y: -29)
-                fit.label(original, in: context)
+                fit.label(original, in: context, fill: slide)
             }
         }
         let cost = source.bytesPerRow * source.height + Int(size.width * size.height * format.scale * format.scale * 4)
-        images.setObject(output, forKey: image, cost: cost)
+        images.setObject(output, forKey: PrintKey(image, fill: fill), cost: cost)
         return output
     }
 }
@@ -92,12 +133,18 @@ extension CoverFit {
     }
 
     /// Coordinates are in the 800 × 505 shell. The title must clear the reel opening at y = 166.
-    fileprivate func label(_ image: UIImage, in context: CGContext) {
+    /// The far end stays under the masking tape, so lettering also stops short of it.
+    fileprivate func label(_ image: UIImage, in context: CGContext, fill: Double?) {
+        let strip: CGFloat = 68
         func place(_ x: CGFloat, _ y: CGFloat, _ side: CGFloat, clip: CGRect? = nil) {
             context.saveGState()
             if let clip { context.clip(to: clip) }
             image.draw(in: CGRect(x: x, y: y, width: side, height: side))
             context.restoreGState()
+        }
+        if let fill {
+            place(32, 29 - 372 * CGFloat(fill), 736)
+            return
         }
         let light = base.x * 27 + base.y * 64 + base.z * 9 > 16200
         context.setFillColor(UIColor(white: light ? 0.17 : 0.96, alpha: 0.34).cgColor)
@@ -147,8 +194,9 @@ extension CoverFit {
             place(43, max(29 - side * 0.16, min(105 - title.midY * side, 41, 164 - side * title.maxY)), side)
             rules(64 + side)
         } else {
-            let side = min(736, 683 / title.width, 110 / title.height)
-            let x = side > 712 ? 400 - side / 2 : max(32, min(400 - title.midX * side, 768 - side))
+            let side = min(736, (683 - strip) / title.width, 110 / title.height)
+            var x = side > 712 ? 400 - side / 2 : max(32, min(400 - title.midX * side, 768 - side))
+            x -= max(0, x + side * title.maxX - (758 - strip))
             let y = 100 - title.midY * side
             if title.minY > 0.68 {
                 // Wrap the middle of a bottom-titled cover back under the tape window.
@@ -210,6 +258,17 @@ private struct CoverFit {
     private var title: CGRect?
     private var second: CGRect?
     private var smoothGradient = false
+    /// How much of the edge is one flat color.
+    private var flat: CGFloat = 1
+
+    /// A detailed picture has no plain paper to shrink into. Let it cover the whole label.
+    fileprivate var busy: Bool {
+        guard flat < 0.4, !smoothGradient else { return false }
+        guard let title else { return true }
+        if title.height > 0.316 || title.width < 0.29 { return true }
+        let corner = title.maxY < 0.355 && (title.midX < 0.31 || title.midX > 0.69)
+        return second == nil && !corner && min(736, 683 / title.width, 110 / title.height) < 640
+    }
 
     static func scan(_ image: CGImage) -> Self {
         let size = min(800, max(side, image.width))
@@ -279,6 +338,16 @@ private struct CoverFit {
             }
         }
         var fit = select(rows, paper: paper)
+        var edge = 0
+        var plain = 0
+        for i in 0..<count {
+            let x = i % side
+            let y = i / side
+            guard x < 10 || x >= side - 10 || y < 8 || y >= side - 8 else { continue }
+            edge += 1
+            if pixels[i].distance(paper) < 53 * 53 { plain += 1 }
+        }
+        fit.flat = CGFloat(plain) / CGFloat(max(1, edge))
         if let title = fit.title, title.maxY < 0.355, title.midX < 0.31 || title.midX > 0.69 {
             // A corner masthead leaves one side clear. Distinguish a smooth vertical wash from texture.
             let edge = title.midX < 0.5 ? side - 7 : 6

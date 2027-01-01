@@ -22,8 +22,10 @@ struct TapeMotion {
         return t * t * (2 - t)
     }
 
-    static func frame(_ change: Change, at t: Double, landscape: Bool) -> Self {
-        let clear = landscape ? 2.12 : 3.65
+    /// Far enough for the tape to leave the side of the screen.
+    private static let clear = 2.12
+
+    static func frame(_ change: Change, at t: Double) -> Self {
         if change == .eject {
             let door = ease((t - 0.06) / 0.34)
             let release = 0.17 * ease((t - 0.16) / 0.25) - 0.017 * ease(t / 0.09)
@@ -47,13 +49,12 @@ struct TapeMotion {
 struct TapeHinge {
     let size: CGSize
     let motion: TapeMotion
-    let landscape: Bool
 
     var scale: CGFloat { size.width / 900 }
     var cassetteWidth: CGFloat { 800 * 0.987 * scale }
     var spineDepth: CGFloat { 82 * 0.987 * scale }
     var top: CGFloat { 33 * scale - motion.lift * size.height }
-    private var angle: CGFloat { (landscape ? 58 : 42) * motion.open * .pi / 180 }
+    private var angle: CGFloat { 58 * motion.open * .pi / 180 }
 
     enum Plane { case window, face, spine }
 
@@ -77,34 +78,20 @@ struct TapeHinge {
     }
 }
 
-/// Positions are relative to the *visible* deck, even with portrait lock enabled.
+/// A drag on the upright tape. Along it winds the episode, across it changes tapes.
 struct TapeStroke {
     enum Axis { case seek, change }
     let axis: Axis
     let start: TimeInterval
     let position: Double
 
-    static func relative(_ travel: CGSize, turn: Int) -> CGSize {
-        switch turn {
-        case 1: return CGSize(width: travel.height, height: -travel.width)
-        case -1: return CGSize(width: -travel.height, height: travel.width)
-        default: return travel
-        }
-    }
-
-    init(delta: CGSize, landscape: Bool, start: TimeInterval, position: Double) {
-        axis = (abs(delta.width) > abs(delta.height)) == landscape ? .change : .seek
+    init(delta: CGSize, start: TimeInterval, position: Double) {
+        axis = abs(delta.width) > abs(delta.height) ? .change : .seek
         self.start = start
         self.position = position
     }
 
-    func distance(_ delta: CGSize, landscape: Bool) -> CGFloat {
-        switch axis {
-        case .seek: return landscape ? -delta.height : delta.width
-        case .change: return landscape ? delta.width : delta.height
-        }
-    }
-
+    /// The tape runs from the top reel to the bottom one, so down is forward.
     func seek(distance: CGFloat, span: CGFloat, duration: Double, end: TimeInterval) -> Double {
         let flick = end - start < 0.235 && abs(distance) >= 18
         let shift = flick ? (distance < 0 ? -15.0 : 30.0) : duration * distance / max(1, span)

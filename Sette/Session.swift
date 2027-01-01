@@ -59,6 +59,8 @@ final class Session {
     @ObservationIgnored private var learnedColors: Set<String> = []
     @ObservationIgnored private var colorReload: Task<Void, Never>?
     @ObservationIgnored var localAudio: URL?
+    /// How each adjusted cover sits on its tape. See `CassettePrint.fill`.
+    private var coverFills = UserDefaults.standard.dictionary(forKey: "coverFills") as? [String: Double] ?? [:]
     @ObservationIgnored var offlineFixture = false
 
     init(library: Library = Library()) {
@@ -192,6 +194,24 @@ final class Session {
         page = tab
     }
 
+    /// The player holds its own copy of a show, from before its cover color was learned.
+    func colored(_ show: Podcast) -> Podcast {
+        guard let color = shelf.shows[show.id]?.coverColor, color != show.coverColor else { return show }
+        var show = show
+        show.coverColor = color
+        return show
+    }
+
+    /// Nil when the cover decides for itself.
+    func coverFill(_ show: Podcast) -> Double? {
+        coverFills[show.id] ?? (show.title == "Search Engine" ? 1 : nil)
+    }
+
+    func setCoverFill(_ value: Double?, for show: Podcast) {
+        coverFills[show.id] = value
+        UserDefaults.standard.set(coverFills, forKey: "coverFills")
+    }
+
     func eject() {
         playerPath = []
         path = []
@@ -207,7 +227,7 @@ final class Session {
         let current = shelf.episodes[item.id] ?? item
         if deck.episode?.id != item.id {
             if let old = deck.episode, let previous = deck.show {
-                outgoingTape = (old, previous)
+                outgoingTape = (old, colored(previous))
             }
             let source = localAudio ?? downloads.url(for: current)
             deck.load(current, show: shelf.shows[show.id] ?? show, source: source, autoplay: autoplay)

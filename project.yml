@@ -42,7 +42,12 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
-        UIAppFonts: [CaveatBrush-Regular.ttf]
+        UIAppFonts:
+          - CaveatBrush-Regular.ttf
+          - GochiHand-Regular.ttf
+          - Kalam-Bold.ttf
+          - PatrickHand-Regular.ttf
+          - PermanentMarker-Regular.ttf
         UILaunchScreen: {UIColorName: LaunchInk, UIImageName: LaunchTape}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
