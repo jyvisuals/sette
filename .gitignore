@@ -30,5 +30,3 @@ DerivedData/
 build/
 .swiftpm/
 __pycache__/
-
-check-results/

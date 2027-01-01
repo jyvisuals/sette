@@ -280,7 +280,7 @@ struct TapeReel: View {
     var size: CGFloat = 36
     @Environment(\.accessibilityReduceMotion) private var reduced
 
-    static func radius(fill: Double, hub: Double, full: Double) -> Double {
+    nonisolated static func radius(fill: Double, hub: Double, full: Double) -> Double {
         let amount = min(1, max(0, fill))
         return (hub * hub + (full * full - hub * hub) * amount).squareRoot()
     }
