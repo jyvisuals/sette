@@ -21,7 +21,9 @@ Tap the artwork or show name to open a show. Tap an episode to play it. Swipe ri
 
 The player is a shoebox tape recorder. The cassette stands on its end, so drag down to wind ahead or up to rewind. A quick flick down skips 30 seconds ahead, and up goes back 15. Swipe left for the next tape or right for the previous one. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject returns to Feed with playback and the queue intact.
 
-The arrow below the tape turns it over. The show notes are written on the back. Tap a time in the notes to jump there, and tap the arrow again to turn the tape back.
+The arrow below the tape turns it over. The show notes are written on the back. Tap the show’s name there to open it, or a time in the notes to jump to it. Tap the arrow again to turn the tape back.
+
+The controls click and clunk when you use them by hand. Turn **Deck sounds** off in playback settings. The recordings are CC0; each one’s source is in [Sources.csv](Sette/Sounds/Sources.csv).
 
 Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
 

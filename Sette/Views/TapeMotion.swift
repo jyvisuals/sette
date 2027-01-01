@@ -81,6 +81,8 @@ struct TapeHinge {
 /// A drag on the upright tape. Along it winds the episode, across it changes tapes.
 struct TapeStroke {
     enum Axis { case seek, change }
+    /// Anything quicker is a flick.
+    static let flick = 0.235
     let axis: Axis
     let start: TimeInterval
     let position: Double
@@ -93,7 +95,7 @@ struct TapeStroke {
 
     /// The tape runs from the top reel to the bottom one, so down is forward.
     func seek(distance: CGFloat, span: CGFloat, duration: Double, end: TimeInterval) -> Double {
-        let flick = end - start < 0.235 && abs(distance) >= 18
+        let flick = end - start < Self.flick && abs(distance) >= 18
         let shift = flick ? (distance < 0 ? -15.0 : 30.0) : duration * distance / max(1, span)
         return max(0, min(duration, position + shift))
     }

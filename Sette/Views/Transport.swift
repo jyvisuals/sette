@@ -17,30 +17,33 @@ struct MechanicalKeys: View {
     var body: some View {
         let deck = model.deck
         GeometryReader { geometry in
-            let width = max(1, (geometry.size.width - 6 - 12) / 5.12)
+            let width = max(1, (geometry.size.width - 6 - 12) / 5)
             HStack(alignment: .top, spacing: 3) {
-                key("Playback settings", width: width, action: settings) {
+                key("Playback settings", width: width, sound: .toggle, action: settings) {
                     SliderMark()
                 }
-                key("Back 15 seconds", width: width) {
+                key("Back 15 seconds", width: width, sound: .rewind) {
                     deck.skip(-15)
                     withAnimation(reduceMotion ? nil : Motion.change) { rewind -= 60 }
                 } icon: {
                     SkipMark(ahead: false, rotation: rewind)
                 }
-                key(deck.playing ? "Pause" : "Play", width: width * 1.12, center: true, action: deck.toggle) {
+                key(
+                    deck.playing ? "Pause" : "Play", width: width, center: true, sound: deck.playing ? .pause : .play,
+                    action: deck.toggle
+                ) {
                     Image(systemName: deck.playing ? "pause.fill" : "play.fill")
                         .font(.system(size: 22, weight: .bold))
                         .contentTransition(.identity)
                         .offset(x: deck.playing ? 0 : 1)
                 }
-                key("Forward 30 seconds", width: width) {
+                key("Forward 30 seconds", width: width, sound: .forward) {
                     deck.skip(30)
                     withAnimation(reduceMotion ? nil : Motion.change) { forward += 120 }
                 } icon: {
                     SkipMark(ahead: true, rotation: forward)
                 }
-                key("Eject to Feed", width: width, action: eject) {
+                key("Eject to Feed", width: width, sound: nil, action: eject) {
                     Image(systemName: "eject.fill").font(.system(size: 18, weight: .bold))
                 }
                 .accessibilityHint("Keeps the current episode and playback state.")
@@ -58,18 +61,19 @@ struct MechanicalKeys: View {
     }
 
     private func key<Label: View>(
-        _ title: String, width: CGFloat, center: Bool = false,
+        _ title: String, width: CGFloat, center: Bool = false, sound: DeckSounds.Cue?,
         action: @escaping () -> Void, @ViewBuilder icon: () -> Label
     ) -> some View {
         Button {
             clicks += 1
+            if let sound { DeckSounds.shared.play(sound) }
             action()
         } label: {
             icon()
         }
         .buttonStyle(
             KeyStyle(
-                size: CGSize(width: width, height: height - 4), center: center,
+                size: CGSize(width: width, height: height - 4),
                 latched: center && model.deck.playing && !changing))
         .accessibilityLabel(title)
         .accessibilityIdentifier(center ? "transport.play" : "transport." + title)
@@ -80,7 +84,6 @@ struct MechanicalKeys: View {
 private struct KeyStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) var reduce
     let size: CGSize
-    let center: Bool
     let latched: Bool
 
     func makeBody(configuration: Configuration) -> some View {
@@ -90,55 +93,42 @@ private struct KeyStyle: ButtonStyle {
             topLeadingRadius: 4, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 4)
         return VStack(spacing: 0) {
             configuration.label
-                .foregroundStyle(center ? Color.keyInk : Color(hex: "#F7EEDD"))
+                .foregroundStyle(Color(hex: "#F7EEDD"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { top(down: down) }
-            ridges.frame(height: front)
+            ridges(down: down).frame(height: front)
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
+        .overlay { shape.strokeBorder(.white.opacity(down ? 0.1 : 0.16), lineWidth: 1) }
         .contentShape(Rectangle())
         .animation(reduce ? nil : .easeOut(duration: configuration.isPressed ? 0.055 : 0.13), value: down)
     }
 
+    private func shades(_ stops: [(String, CGFloat)]) -> LinearGradient {
+        LinearGradient(
+            stops: stops.map { .init(color: Color(hex: $0.0), location: $0.1) }, startPoint: .top, endPoint: .bottom)
+    }
+
     private func top(down: Bool) -> some View {
-        ZStack(alignment: .top) {
-            LinearGradient(
-                stops: center
-                    ? [
-                        .init(color: Color(hex: "#FFF8E6"), location: 0), .init(color: Color(hex: "#FBE8C5"), location: 0.12),
-                        .init(color: Color(hex: "#EBD3A9"), location: 0.95), .init(color: Color(hex: "#9C7746"), location: 1),
-                    ]
-                    : [
-                        .init(color: Color(hex: "#5B555C"), location: 0), .init(color: Color(hex: "#37323A"), location: 0.12),
-                        .init(color: Color(hex: "#2C2830"), location: 0.95), .init(color: Color(hex: "#1A171C"), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
+        ZStack {
+            shades([("#353137", 0), ("#1B181D", 0.13), ("#131115", 0.94), ("#09080A", 1)])
             // The lip of the slot shades a key that is down.
-            LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 12).opacity(down ? 1 : 0)
-            Color.black.opacity(down ? 0.08 : 0)
+            shades([("#070608", 0), ("#121014", 0.15), ("#17141A", 0.95), ("#060507", 1)]).opacity(down ? 1 : 0)
         }
     }
 
-    private var ridges: some View {
+    private func ridges(down: Bool) -> some View {
         ZStack {
-            LinearGradient(
-                stops: center
-                    ? [
-                        .init(color: Color(hex: "#FFF6E0"), location: 0), .init(color: Color(hex: "#E3C693"), location: 0.22),
-                        .init(color: Color(hex: "#B18553"), location: 0.85), .init(color: Color(hex: "#6F4F2B"), location: 1),
-                    ]
-                    : [
-                        .init(color: Color(hex: "#FBF7EF"), location: 0), .init(color: Color(hex: "#D3CDC3"), location: 0.22),
-                        .init(color: Color(hex: "#9D968C"), location: 0.85), .init(color: Color(hex: "#5E5850"), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
+            shades([("#7D776E", 0), ("#57524B", 0.2), ("#2C2824", 0.84), ("#151311", 1)])
             Canvas { context, size in
                 var lines = Path()
                 for x in stride(from: 2.0, to: size.width, by: 4) {
                     lines.addRect(CGRect(x: x, y: 2, width: 1, height: size.height))
                 }
-                context.fill(lines, with: .color(.black.opacity(0.27)))
+                context.fill(lines, with: .color(.black.opacity(0.3)))
             }
+            Color.black.opacity(down ? 0.2 : 0)
         }
     }
 }

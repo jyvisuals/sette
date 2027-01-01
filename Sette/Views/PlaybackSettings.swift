@@ -3,6 +3,7 @@ import SwiftUI
 struct PlaybackSettings: View {
     @Environment(Session.self) var model
     @Environment(\.dismiss) var dismiss
+    @AppStorage(DeckSounds.setting) private var sounds = true
     private var deck: Deck { model.deck }
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -73,6 +74,11 @@ struct PlaybackSettings: View {
                             }.font(.headline).foregroundStyle(Color.cream).frame(minHeight: 44)
                         }
                     }
+                    Divider()
+                    Toggle(isOn: $sounds) { captions("Deck sounds", "Clicks and clunks from the player") }
+                        .tint(Color.tapeYellow)
+                        .onChange(of: sounds) { DeckSounds.shared.play(.toggle) }
+                        .accessibilityIdentifier("settings.sounds")
                     Button("Use this speed everywhere") {
                         model.useSpeedEverywhere()
                         dismiss()
@@ -108,7 +114,10 @@ struct SpeedWheel: View {
     @State private var previous: Double?
     @State private var shift = 0.0
 
-    private func change(_ amount: Double) { update(min(3, max(0.5, value + amount))) }
+    private func change(_ amount: Double) {
+        DeckSounds.shared.play(.wheel)
+        update(min(3, max(0.5, value + amount)))
+    }
 
     nonisolated static func rate(from start: Double, displacement: CGFloat) -> Double {
         let ticks = displacement / 14
@@ -171,6 +180,8 @@ struct SpeedWheel: View {
                         update(to)
                     }
                     .onEnded { _ in
+                        // Once, when the wheel settles. A click at every step would talk over the episode.
+                        if let origin, origin != value { DeckSounds.shared.play(.wheel) }
                         origin = nil
                         previous = nil
                         shift = 0

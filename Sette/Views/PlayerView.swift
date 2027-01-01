@@ -9,6 +9,8 @@ struct PlayerView: View {
     @State private var turning = false
     @State private var angle = 0.0
     @State private var turns = 0
+    /// Set when a hand changes the tape, so the queue moving on stays quiet.
+    @State private var byHand = false
     @State private var scrubber = false
     @State private var preview: Double?
     @State private var loadingNotes = false
@@ -36,7 +38,7 @@ struct PlayerView: View {
                 episode: episode, show: show, image: artwork(show), progress: progress, fill: model.coverFill(show))
             player(tape)
                 .sheet(isPresented: $settings) {
-                    PlaybackSettings().presentationDetents([.height(400), .large])
+                    PlaybackSettings().presentationDetents([.height(470), .large])
                         .presentationDragIndicator(.hidden)
                         .presentationBackground(Color(hex: "#2E2734"))
                 }
@@ -82,24 +84,21 @@ struct PlayerView: View {
                 Drain(show: tape.show, fraction: progress, dragging: preview != nil)
                     .ignoresSafeArea()
                 VStack(spacing: 0) {
-                    playerHeader(tape.show)
-                    VStack(spacing: 0) {
-                        topPanel
-                        stage(tape)
-                        if scrubber { timing.padding(.bottom, 8) }
-                        if let error = deck.failure {
-                            Text(error).font(.subheadline).foregroundStyle(Color.cream)
-                                .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 8)
-                        }
-                        MechanicalKeys(
-                            height: keys, settings: { settings = true }, eject: eject, changing: cycle != nil
-                        )
-                        .padding(.horizontal, 18)
-                        // The recorder runs on past the safe area to the end of the screen.
-                        .padding(.bottom, gap - geo.safeAreaInsets.bottom)
+                    topPanel
+                    stage(tape)
+                    if scrubber { timing.padding(.bottom, 8) }
+                    if let error = deck.failure {
+                        Text(error).font(.subheadline).foregroundStyle(Color.cream)
+                            .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 8)
                     }
-                    .background { ShoeboxBody().ignoresSafeArea(edges: .bottom) }
+                    MechanicalKeys(
+                        height: keys, settings: { settings = true }, eject: eject, changing: cycle != nil
+                    )
+                    .padding(.horizontal, 18)
+                    // The recorder runs on past the safe area to the end of the screen.
+                    .padding(.bottom, gap - geo.safeAreaInsets.bottom)
                 }
+                .background { ShoeboxBody().ignoresSafeArea(edges: .bottom) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .overlay(alignment: .bottom) { FeedbackView().padding(.bottom, keys + gap - geo.safeAreaInsets.bottom) }
@@ -108,10 +107,20 @@ struct PlayerView: View {
 
     private var topPanel: some View {
         HStack(spacing: 0) {
-            SpeakerGrille().frame(maxWidth: 200).frame(height: 44)
-            Spacer(minLength: 16)
-            RunningLamp(lit: deck.playing && !deck.waiting)
-            Spacer(minLength: 16)
+            Button {
+                model.playerVisible = false
+            } label: {
+                Chevron().stroke(style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .frame(width: 17, height: 7.5)
+            }
+            .buttonStyle(PanelKey())
+            .accessibilityLabel("Minimize player")
+            SpeakerGrille().frame(maxWidth: 142).frame(height: 44)
+                .overlay { if let preview { readout(preview) } }
+                .padding(.leading, 9)
+            Spacer(minLength: 12)
+            RunningLamp(lit: deck.playing && !deck.waiting, loading: deck.waiting)
+            Spacer(minLength: 12)
             Button {
                 guard deck.duration > 0 else { return }
                 withAnimation(reduced ? nil : Motion.open) { scrubber.toggle() }
@@ -125,7 +134,18 @@ struct PlayerView: View {
             .accessibilityHint(scrubber ? "Hide scrubber" : "Show elapsed time and scrubber")
         }
         .foregroundStyle(Color.cream)
-        .padding(.leading, 22).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
+        .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
+    }
+
+    /// The time you are winding to, in a window over the speaker.
+    private func readout(_ time: Double) -> some View {
+        Text("\(time.timecode) of \(deck.duration.timecode)")
+            .font(.system(size: 13, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(Color.cream).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(hex: "#0B0A0C"), in: RoundedRectangle(cornerRadius: 7))
+            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+            .accessibilityHidden(true)
     }
 
     private func stage(_ tape: LoadedTape) -> some View {
@@ -150,7 +170,7 @@ struct PlayerView: View {
             .frame(width: width, height: height)
             .contentShape(Rectangle())
             .onTapGesture {
-                if cycle == nil && stroke == nil && !turning { deck.toggle() }
+                if cycle == nil && stroke == nil && !turning { tapPlay() }
             }
             .gesture(tapeGesture(span: height))
             .accessibilityElement(children: .ignore)
@@ -159,12 +179,18 @@ struct PlayerView: View {
             .accessibilityHint(deck.playing ? "Pause" : "Play")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("player.tape")
-            .accessibilityAction { deck.toggle() }
+            .accessibilityAction { tapPlay() }
             .accessibilityAction(named: "Next tape") { changeTape(1) }
             .accessibilityAction(named: "Previous tape") { changeTape(-1) }
             .accessibilityAction(named: "Forward 30 seconds") { deck.skip(30) }
             .accessibilityAction(named: "Back 15 seconds") { deck.skip(-15) }
             .accessibilityAction(named: "Show notes") { show(notes: true) }
+            .accessibilityAction(named: "Open show") { model.navigate(.show(tape.show.id)) }
+    }
+
+    private func tapPlay() {
+        DeckSounds.shared.play(deck.playing ? .pause : .play)
+        deck.toggle()
     }
 
     /// The tape turning over behind the glass, to the notes on its back.
@@ -221,6 +247,7 @@ struct PlayerView: View {
     private func show(notes open: Bool) {
         guard open != notes, !open || cycle == nil else { return }
         notes = open
+        DeckSounds.shared.play(.slide)
         if open && !turning {
             turning = true  // It starts to turn once it is on screen.
         } else {
@@ -267,12 +294,15 @@ struct PlayerView: View {
             order = model.feed.flatMap { ($0.visible + $0.folded).map(\.id) }
             if !order.contains(id) { order.insert(id, at: 0) }
         }
+        let wanted = byHand
+        byHand = false
         if let (old, show) = model.outgoingTape {
             model.outgoingTape = nil
             if !reduced && cycle?.change != .eject {
                 let previous = LoadedTape(episode: old, show: show, image: artwork(show), progress: old.fraction,
                     fill: model.coverFill(show))
                 cycle = DoorCycle(change: .swap, outgoing: previous)
+                if wanted { DeckSounds.shared.play(.change) }
             }
         }
     }
@@ -287,6 +317,7 @@ struct PlayerView: View {
                 let show = model.shelf.shows[item.showID],
                 model.localAudio != nil || model.downloads.url(for: item) != nil
             else { continue }
+            byHand = true
             model.choose(item, show: show, open: false, autoplay: deck.playing)
             return
         }
@@ -294,6 +325,7 @@ struct PlayerView: View {
 
     private func eject() {
         if cycle?.change == .eject { return }
+        DeckSounds.shared.play(.eject)
         if reduced {
             model.eject()
             return
@@ -306,6 +338,7 @@ struct PlayerView: View {
     private func clearStroke() {
         stroke = nil
         preview = nil
+        DeckSounds.shared.wind(false)
     }
 
     private func tapeGesture(span: CGFloat) -> some Gesture {
@@ -319,6 +352,8 @@ struct PlayerView: View {
                 guard motion.axis == .seek, deck.duration > 0, now - motion.start > 0.10 else { return }
                 preview = motion.seek(
                     distance: value.translation.height, span: span, duration: deck.duration, end: now)
+                // Wait until it can’t be a flick any more.
+                if now - motion.start > TapeStroke.flick { DeckSounds.shared.wind(true) }
             }
             .onEnded { value in
                 defer { clearStroke() }
@@ -327,47 +362,15 @@ struct PlayerView: View {
                 if stroke.axis == .change {
                     if abs(move.width) >= 38 { changeTape(move.width < 0 ? 1 : -1) }
                 } else if abs(move.height) > 12, deck.duration > 0 {
+                    if value.time.timeIntervalSinceReferenceDate - stroke.start < TapeStroke.flick {
+                        DeckSounds.shared.play(move.height > 0 ? .forward : .rewind)
+                    }
                     deck.seek(
                         to: stroke.seek(
                             distance: move.height, span: span, duration: deck.duration,
                             end: value.time.timeIntervalSinceReferenceDate))
                 }
             }
-    }
-
-    private func playerHeader(_ show: Podcast) -> some View {
-        ZStack {
-            Button {
-                model.navigate(.show(show.id))
-            } label: {
-                HStack(spacing: 5) {
-                    if deck.waiting { ProgressView().tint(Color.cream).controlSize(.small) }
-                    if let preview {
-                        Text("\(preview.timecode) of \(deck.duration.timecode)")
-                            .font(.subheadline.bold()).monospacedDigit().lineLimit(1)
-                    } else {
-                        Text(deck.waiting ? "Loading" : (deck.playing ? "Now playing" : "Paused"))
-                            .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                        Image(systemName: "chevron.right").font(.caption2.bold()).opacity(0.6)
-                    }
-                }
-                .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Open \(show.title)")
-            .accessibilityIdentifier("player.show")
-            HStack {
-                Button {
-                    model.playerVisible = false
-                } label: {
-                    Image(systemName: "chevron.down").font(.system(size: 18, weight: .bold))
-                        .frame(width: 48, height: 48).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Minimize player")
-                Spacer()
-            }
-        }
-        .buttonStyle(.plain).padding(.leading, 10).padding(.trailing, 15).padding(.top, 4)
-        .foregroundStyle(Color.cream).frame(height: 56)
     }
 
     private var timing: some View {
@@ -382,6 +385,7 @@ struct PlayerView: View {
                     value: Binding(get: { min(elapsed, deck.duration) }, set: { preview = $0 }),
                     in: 0...max(1, deck.duration),
                     onEditingChanged: { active in
+                        DeckSounds.shared.wind(active)
                         if !active, let preview {
                             deck.seek(to: preview)
                             self.preview = nil

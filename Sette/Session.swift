@@ -286,6 +286,8 @@ final class Session {
         }
         if autoplay, let first = next.first, let item = shelf.episodes[first], let show = shelf.shows[item.showID] {
             choose(item, show: show, open: false)
+        } else if autoplay && playerVisible && UIApplication.shared.applicationState == .active {
+            DeckSounds.shared.play(.end)
         }
     }
 

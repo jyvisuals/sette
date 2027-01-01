@@ -68,6 +68,36 @@ final class PlaybackTests: XCTestCase {
         }
     }
 
+    func testReelsStopWhereTheyAre() {
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        var clock = ReelClock(fraction: 0.5, since: start, running: true)
+        // Paused 0.4 s after the last report. The player reports a hair less.
+        let pause = start.addingTimeInterval(0.4)
+        let shown = clock.shown(at: pause, speed: 1, duration: 1000)
+        XCTAssertEqual(shown, 0.5004, accuracy: 1e-9)
+        clock.hear(0.50036, at: pause, speed: 1, duration: 1000)
+        clock.run(false, at: pause, speed: 1, duration: 1000)
+        XCTAssertEqual(clock.shown(at: pause.addingTimeInterval(9), speed: 1, duration: 1000), shown, accuracy: 1e-5)
+        let held = clock.fraction
+        clock.hear(0.5003, at: pause.addingTimeInterval(1), speed: 1, duration: 1000)
+        XCTAssertEqual(clock.fraction, held)
+        clock.run(true, at: pause.addingTimeInterval(9), speed: 1, duration: 1000)
+        XCTAssertEqual(clock.shown(at: pause.addingTimeInterval(9), speed: 1, duration: 1000), held, accuracy: 1e-9)
+        // A real move lands at once.
+        clock.hear(0.7, at: pause.addingTimeInterval(10), speed: 1, duration: 1000)
+        XCTAssertEqual(clock.fraction, 0.7)
+    }
+
+    @MainActor func testEveryDeckSoundIsInTheApp() throws {
+        for cue in DeckSounds.Cue.allCases {
+            let url = try XCTUnwrap(cue.url, cue.rawValue)
+            XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: url).duration, 0.1, cue.rawValue)
+        }
+        // The change is mixed to the door animation.
+        let change = try AVAudioPlayer(contentsOf: XCTUnwrap(DeckSounds.Cue.change.url)).duration
+        XCTAssertEqual(change, TapeMotion.Change.swap.duration, accuracy: 0.2)
+    }
+
     func testTapeWindsAlongAndChangesAcross() {
         let down = CGSize(width: 8, height: 60)
         let across = CGSize(width: -60, height: 12)

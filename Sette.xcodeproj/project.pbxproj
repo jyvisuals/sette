@@ -35,6 +35,18 @@
 		903F5CBA30AB2D6067ED5AC7 /* DeckHardware.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13EB3137AA9E6A2386F4A6AB /* DeckHardware.swift */; };
 		AB5FB33AB435C1FFE1C2FDF8 /* Deck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41E3A4B0CE714B436A4D4273 /* Deck.swift */; };
 		ADA2BC3AF09024627424FB8F /* Directory.json in Resources */ = {isa = PBXBuildFile; fileRef = 93FDBF83E674D28761B5FB49 /* Directory.json */; };
+		20CF092D8F6E467BA32DCF9E /* deck-change.wav in Resources */ = {isa = PBXBuildFile; fileRef = 158999CA82134B5D9128D36E /* deck-change.wav */; };
+		D6A3050516844106901A123B /* deck-eject.wav in Resources */ = {isa = PBXBuildFile; fileRef = E3E28E1843D647F296E765B3 /* deck-eject.wav */; };
+		3316B2D04C3E4E8D93324B4C /* deck-end.wav in Resources */ = {isa = PBXBuildFile; fileRef = 12C70A8C25B14627975F8EF3 /* deck-end.wav */; };
+		188699E8E9E44C17B4C6C1BA /* deck-forward.wav in Resources */ = {isa = PBXBuildFile; fileRef = 53788FB5858F4810845D61C6 /* deck-forward.wav */; };
+		A56324FEEC784BD4B898D600 /* deck-pause.wav in Resources */ = {isa = PBXBuildFile; fileRef = 7292E831BB7E4E2DBE6258DA /* deck-pause.wav */; };
+		7E50182920F14A4D8424CD26 /* deck-play.wav in Resources */ = {isa = PBXBuildFile; fileRef = 56E97EA381424B03B887D882 /* deck-play.wav */; };
+		5756EE4A4E4F47D980F27D84 /* deck-reel.wav in Resources */ = {isa = PBXBuildFile; fileRef = A3B9F0128B7442AEA034120E /* deck-reel.wav */; };
+		6459BD39E8AD4436AB1AADE9 /* deck-rewind.wav in Resources */ = {isa = PBXBuildFile; fileRef = D66413E1E00C4C6FBFB418A4 /* deck-rewind.wav */; };
+		DC1E9951AF4D4999BADE4CA1 /* deck-slide.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00B17A60636143DA9A3FD485 /* deck-slide.wav */; };
+		B8C031C594864B819346F746 /* deck-switch.wav in Resources */ = {isa = PBXBuildFile; fileRef = 543A1BB8405541378D77372B /* deck-switch.wav */; };
+		FD6F0637A9AA4777B56DA601 /* deck-wheel.wav in Resources */ = {isa = PBXBuildFile; fileRef = 94886356321344CBA1CCC436 /* deck-wheel.wav */; };
+		63F7C6A12C6D4344A3655194 /* DeckSounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B6FAA9EDE904618A1CF2F47 /* DeckSounds.swift */; };
 		AE9602D16626E2D8B3644F4C /* PlaybackSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D18845F3DB9E31958A2C068E /* PlaybackSettings.swift */; };
 		B26617AEEE2E1138863E41D9 /* Discover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0850687D44A9CADE871AFBB7 /* Discover.swift */; };
 		B755A696FA41D568AF8A2DC5 /* PlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786E92E52E2404BF5C36E148 /* PlaybackTests.swift */; };
@@ -117,6 +129,18 @@
 		922D7097D145CCDF61C2490E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		92F0C4743B0776462E7C219F /* CassetteDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteDeck.swift; sourceTree = "<group>"; };
 		93FDBF83E674D28761B5FB49 /* Directory.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Directory.json; sourceTree = "<group>"; };
+		158999CA82134B5D9128D36E /* deck-change.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-change.wav"; sourceTree = "<group>"; };
+		E3E28E1843D647F296E765B3 /* deck-eject.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-eject.wav"; sourceTree = "<group>"; };
+		12C70A8C25B14627975F8EF3 /* deck-end.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-end.wav"; sourceTree = "<group>"; };
+		53788FB5858F4810845D61C6 /* deck-forward.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-forward.wav"; sourceTree = "<group>"; };
+		7292E831BB7E4E2DBE6258DA /* deck-pause.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-pause.wav"; sourceTree = "<group>"; };
+		56E97EA381424B03B887D882 /* deck-play.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-play.wav"; sourceTree = "<group>"; };
+		A3B9F0128B7442AEA034120E /* deck-reel.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-reel.wav"; sourceTree = "<group>"; };
+		D66413E1E00C4C6FBFB418A4 /* deck-rewind.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-rewind.wav"; sourceTree = "<group>"; };
+		00B17A60636143DA9A3FD485 /* deck-slide.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-slide.wav"; sourceTree = "<group>"; };
+		543A1BB8405541378D77372B /* deck-switch.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-switch.wav"; sourceTree = "<group>"; };
+		94886356321344CBA1CCC436 /* deck-wheel.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-wheel.wav"; sourceTree = "<group>"; };
+		8B6FAA9EDE904618A1CF2F47 /* DeckSounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckSounds.swift; sourceTree = "<group>"; };
 		98B6F5691DC082312AC7223A /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		9DB198335B2A365BCE39A9D0 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
 		A1F0C212B00169FB5F6698E6 /* SetteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetteApp.swift; sourceTree = "<group>"; };
@@ -151,6 +175,24 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		329B3272A8C34E09B49F0F5B /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				158999CA82134B5D9128D36E /* deck-change.wav */,
+				E3E28E1843D647F296E765B3 /* deck-eject.wav */,
+				12C70A8C25B14627975F8EF3 /* deck-end.wav */,
+				53788FB5858F4810845D61C6 /* deck-forward.wav */,
+				7292E831BB7E4E2DBE6258DA /* deck-pause.wav */,
+				56E97EA381424B03B887D882 /* deck-play.wav */,
+				A3B9F0128B7442AEA034120E /* deck-reel.wav */,
+				D66413E1E00C4C6FBFB418A4 /* deck-rewind.wav */,
+				00B17A60636143DA9A3FD485 /* deck-slide.wav */,
+				543A1BB8405541378D77372B /* deck-switch.wav */,
+				94886356321344CBA1CCC436 /* deck-wheel.wav */,
+			);
+			path = Sounds;
+			sourceTree = "<group>";
+		};
 		0068B3BED43A45CF51F3F969 /* Views */ = {
 			isa = PBXGroup;
 			children = (
@@ -188,6 +230,7 @@
 			isa = PBXGroup;
 			children = (
 				41E3A4B0CE714B436A4D4273 /* Deck.swift */,
+				8B6FAA9EDE904618A1CF2F47 /* DeckSounds.swift */,
 				00D10126349CC5CF3030040A /* Downloads.swift */,
 			);
 			path = Playback;
@@ -241,6 +284,7 @@
 				B3DB0AB35BDBCE1B3DCA7904 /* Kalam-Bold.ttf */,
 				818CF3C827523C64C0F121CC /* PatrickHand-Regular.ttf */,
 				3EBE10760971543FAA2287B6 /* PermanentMarker-Regular.ttf */,
+				329B3272A8C34E09B49F0F5B /* Sounds */,
 				93FDBF83E674D28761B5FB49 /* Directory.json */,
 				E9B1EB81BBDD1EF66142A01D /* Info.plist */,
 				922D7097D145CCDF61C2490E /* PrivacyInfo.xcprivacy */,
@@ -408,6 +452,17 @@
 				6C58A87239DD440BB25CA412 /* Kalam-Bold.ttf in Resources */,
 				44A8CA544438A37D37A64397 /* PatrickHand-Regular.ttf in Resources */,
 				C2BD9E590880CCE27C85715D /* PermanentMarker-Regular.ttf in Resources */,
+				20CF092D8F6E467BA32DCF9E /* deck-change.wav in Resources */,
+				D6A3050516844106901A123B /* deck-eject.wav in Resources */,
+				3316B2D04C3E4E8D93324B4C /* deck-end.wav in Resources */,
+				188699E8E9E44C17B4C6C1BA /* deck-forward.wav in Resources */,
+				A56324FEEC784BD4B898D600 /* deck-pause.wav in Resources */,
+				7E50182920F14A4D8424CD26 /* deck-play.wav in Resources */,
+				5756EE4A4E4F47D980F27D84 /* deck-reel.wav in Resources */,
+				6459BD39E8AD4436AB1AADE9 /* deck-rewind.wav in Resources */,
+				DC1E9951AF4D4999BADE4CA1 /* deck-slide.wav in Resources */,
+				B8C031C594864B819346F746 /* deck-switch.wav in Resources */,
+				FD6F0637A9AA4777B56DA601 /* deck-wheel.wav in Resources */,
 				ADA2BC3AF09024627424FB8F /* Directory.json in Resources */,
 				12A3A6B3D346A27216A639DB /* PrivacyInfo.xcprivacy in Resources */,
 				DF66331BA46E172AF7E190CA /* ZIPFoundation-LICENSE.txt in Resources */,
@@ -438,6 +493,7 @@
 				76D35B087DFA786E8A061941 /* CassettePrint.swift in Sources */,
 				FFCCFF5764DB6CB4E9FECC5D /* Database.swift in Sources */,
 				AB5FB33AB435C1FFE1C2FDF8 /* Deck.swift in Sources */,
+				63F7C6A12C6D4344A3655194 /* DeckSounds.swift in Sources */,
 				903F5CBA30AB2D6067ED5AC7 /* DeckHardware.swift in Sources */,
 				B26617AEEE2E1138863E41D9 /* Discover.swift in Sources */,
 				6D9155EB586F847BF16289E2 /* Downloads.swift in Sources */,

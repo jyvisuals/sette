@@ -143,6 +143,11 @@ final class Deck {
 
     func pause() {
         activation?.cancel()
+        // Ticks are half a second apart. Keep the exact spot.
+        let now = player.currentTime().seconds
+        if playing, !isSeeking, player.timeControlStatus == .playing, now.isFinite, now >= 0 {
+            episode?.position = duration > 0 ? min(now, duration) : now
+        }
         playing = false
         waiting = false
         player.pause()
