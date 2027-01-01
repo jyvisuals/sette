@@ -23,6 +23,18 @@ final class PlaybackTests: XCTestCase {
         XCTAssertGreaterThan(TapeMotion.frame(.eject, at: 1).lift, 1.4)
     }
 
+    func testFirstTapeDropsIntoAnOpenDeck() {
+        for t in [0, 0.2, 0.32] {
+            let waiting = TapeMotion.frame(.insert, at: t)
+            XCTAssertEqual(waiting.open, 1)
+            XCTAssertGreaterThan(waiting.lift, 1.4)
+            XCTAssertFalse(waiting.outgoing)
+        }
+        let closed = TapeMotion.frame(.insert, at: 1)
+        XCTAssertEqual(closed.open, 0)
+        XCTAssertEqual(closed.lift, 0, accuracy: 0.001)
+    }
+
     func testTopSurfaceStaysAttachedAndTapeLeavesTheScreen() {
         let cleared = TapeHinge(size: CGSize(width: 900, height: 528), motion: .frame(.swap, at: 0.45))
         let tail = CGPoint(x: 0, y: 505 * 0.987).applying(cleared.projection(.face))
@@ -96,6 +108,8 @@ final class PlaybackTests: XCTestCase {
         // The change is mixed to the door animation.
         let change = try AVAudioPlayer(contentsOf: XCTUnwrap(DeckSounds.Cue.change.url)).duration
         XCTAssertEqual(change, TapeMotion.Change.swap.duration, accuracy: 0.2)
+        let insert = try AVAudioPlayer(contentsOf: XCTUnwrap(DeckSounds.Cue.insert.url)).duration
+        XCTAssertEqual(insert, TapeMotion.Change.insert.duration, accuracy: 0.2)
     }
 
     func testTapeWindsAlongAndChangesAcross() {

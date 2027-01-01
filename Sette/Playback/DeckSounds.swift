@@ -6,7 +6,7 @@ import AVFoundation
 /// Audio calls can stall, so everything runs on a queue of its own and a press never waits.
 final class DeckSounds: @unchecked Sendable {
     enum Cue: String, CaseIterable, Sendable {
-        case play, pause, rewind, forward, end, change, eject, slide, wheel, reel
+        case play, pause, rewind, forward, end, change, insert, eject, slide, wheel, reel
         case toggle = "switch"
 
         var url: URL? { Bundle.main.url(forResource: "deck-" + rawValue, withExtension: "wav") }

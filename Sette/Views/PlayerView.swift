@@ -9,8 +9,7 @@ struct PlayerView: View {
     @State private var turning = false
     @State private var angle = 0.0
     @State private var turns = 0
-    /// Set when a hand changes the tape, so the queue moving on stays quiet.
-    @State private var byHand = false
+    @State private var opened = false
     @State private var scrubber = false
     @State private var preview: Double?
     @State private var loadingNotes = false
@@ -294,16 +293,28 @@ struct PlayerView: View {
             order = model.feed.flatMap { ($0.visible + $0.folded).map(\.id) }
             if !order.contains(id) { order.insert(id, at: 0) }
         }
-        let wanted = byHand
-        byHand = false
-        if let (old, show) = model.outgoingTape {
-            model.outgoingTape = nil
-            if !reduced && cycle?.change != .eject {
-                let previous = LoadedTape(episode: old, show: show, image: artwork(show), progress: old.fraction,
-                    fill: model.coverFill(show))
-                cycle = DoorCycle(change: .swap, outgoing: previous)
-                if wanted { DeckSounds.shared.play(.change) }
-            }
+        actOutArrival()
+    }
+
+    /// Show how the tape got into the deck. It is heard too, unless the queue moved on by itself.
+    private func actOutArrival() {
+        let heard = model.pickedByHand || !opened
+        let empty = model.tapeOut
+        let old = model.outgoingTape
+        opened = true
+        model.pickedByHand = false
+        model.tapeOut = false
+        model.outgoingTape = nil
+        guard cycle?.change != .eject, empty || old != nil else { return }
+        if heard { DeckSounds.shared.play(empty || reduced ? .insert : .change) }
+        guard !reduced else { return }
+        if empty {
+            cycle = DoorCycle(change: .insert, outgoing: nil)
+        } else if let (episode, show) = old {
+            let previous = LoadedTape(
+                episode: episode, show: show, image: artwork(show), progress: episode.fraction,
+                fill: model.coverFill(show))
+            cycle = DoorCycle(change: .swap, outgoing: previous)
         }
     }
 
@@ -317,7 +328,6 @@ struct PlayerView: View {
                 let show = model.shelf.shows[item.showID],
                 model.localAudio != nil || model.downloads.url(for: item) != nil
             else { continue }
-            byHand = true
             model.choose(item, show: show, open: false, autoplay: deck.playing)
             return
         }
