@@ -10,15 +10,18 @@ struct CassetteFace: View {
     let speed: Double
     var duration: Double = 0
     var showName: String = ""
+    var shell: TapeStyle.Shell = .black
+    var hand = TapeStyle.hands[0]
+    var fill: Double?
 
     var body: some View {
         GeometryReader { proxy in
             let scale = proxy.size.width / 800
             ZStack(alignment: .topLeading) {
-                Moulding()
+                TapeBody(shell: shell)
                 ZStack {
                     if let image {
-                        CassettePrint(image: image)
+                        CassettePrint(image: image, fill: fill)
                     } else {
                         Color.cream
                         tint.opacity(0.12)
@@ -45,39 +48,15 @@ struct CassetteFace: View {
                 .frame(width: 478 * scale, height: 135 * scale)
                 .clipShape(Capsule())
                 .offset(x: 161 * scale, y: 180 * scale)
-                PaperStrip(title: title, scale: scale)
-                    .offset(x: 115 * scale, y: 333 * scale)
+                // The tape stands on its end in the player. The strip reads across it.
+                MaskingStrip(title: title, hand: hand, scale: scale)
+                    .rotationEffect(.degrees(-91.3))
+                    .frame(width: 92 * scale, height: 440 * scale)
+                    .offset(x: 694 * scale, y: 19 * scale)
             }
         }
         .aspectRatio(800 / 505, contentMode: .fit)
         .accessibilityHidden(true)
-    }
-}
-
-private struct PaperStrip: View {
-    let title: String
-    let scale: CGFloat
-
-    var body: some View {
-        let long = title.count > 55
-        Text(verbatim: title)
-            .font(.custom("CaveatBrush-Regular", fixedSize: (long ? 22 : 39) * scale))
-            .foregroundStyle(Color(hex: "#132C5B"))
-            .lineLimit(long ? 2 : 1)
-            .minimumScaleFactor(long ? 0.78 : 0.59)
-            .multilineTextAlignment(.leading)
-            .frame(width: 592 * scale, height: 48 * scale, alignment: .leading)
-            .rotationEffect(.degrees(long ? -0.3 : -0.8))
-            .frame(width: 624 * scale, height: 52 * scale)
-            .background {
-                RoundedRectangle(cornerRadius: 3 * scale)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: "#FFF6D9"), Color(hex: "#F4E9C9")],
-                            startPoint: .top, endPoint: .bottom)
-                    )
-                    .shadow(color: .black.opacity(0.48), radius: scale, x: scale, y: 3 * scale)
-            }
     }
 }
 
@@ -133,6 +112,14 @@ extension GraphicsContext {
         if let edge { stroke(p, with: .color(Color(hex: edge)), lineWidth: thickness) }
     }
 
+    fileprivate func screws() {
+        screw(20, 19, 0.32)
+        screw(780, 19, 0.72)
+        screw(20, 482, 0.56)
+        screw(780, 482, -0.23)
+        screw(400, 427, 0.48)
+    }
+
     fileprivate func screw(_ x: CGFloat, _ y: CGFloat, _ turn: Double) {
         var c = self
         c.translateBy(x: x, y: y)
@@ -144,7 +131,7 @@ extension GraphicsContext {
     }
 }
 
-private struct Moulding: View {
+struct Moulding: View {
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 800, y: size.height / 505)
@@ -196,11 +183,17 @@ private struct Moulding: View {
                 hole.disc(14, "#292228", "#080609", 3)
                 hole.disc(9, "#0A070A")
             }
-            g.screw(20, 19, 0.32)
-            g.screw(780, 19, 0.72)
-            g.screw(20, 482, 0.56)
-            g.screw(780, 482, -0.23)
-            g.screw(400, 427, 0.48)
+            g.screws()
+        }
+    }
+}
+
+/// Metal stays metal when the plastic around it is colored.
+struct Screws: View {
+    var body: some View {
+        Canvas { g, size in
+            g.scaleBy(x: size.width / 800, y: size.height / 505)
+            g.screws()
         }
     }
 }
@@ -217,9 +210,9 @@ private struct Aperture: View {
                 2)
             g.box(157, 176, 486, 143, 71.5, .color(Color(hex: "#100D14")), .color(.cream.opacity(0.35)), 1.8)
             g.box(58, 316, 46, 48, 6, .color(.backgroundInk.opacity(0.88)), .color(.cream.opacity(0.68)))
-            g.draw(
-                Text("A").font(.system(size: 34, weight: .heavy)).foregroundStyle(Color.cream),
-                at: CGPoint(x: 81, y: 340))
+            g.translateBy(x: 81, y: 340)
+            g.rotate(by: .degrees(-90))
+            g.draw(Text("A").font(.system(size: 34, weight: .heavy)).foregroundStyle(Color.cream), at: .zero)
         }
     }
 }

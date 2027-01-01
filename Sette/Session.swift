@@ -59,6 +59,8 @@ final class Session {
     @ObservationIgnored private var learnedColors: Set<String> = []
     @ObservationIgnored private var colorReload: Task<Void, Never>?
     @ObservationIgnored var localAudio: URL?
+    /// How each adjusted cover sits on its tape. See `CassettePrint.fill`.
+    private var coverFills = UserDefaults.standard.dictionary(forKey: "coverFills") as? [String: Double] ?? [:]
     @ObservationIgnored var offlineFixture = false
 
     init(library: Library = Library()) {
@@ -190,6 +192,16 @@ final class Session {
         path = []
         if page == tab && tab == .feed { showsMode = false }
         page = tab
+    }
+
+    /// Nil when the cover decides for itself.
+    func coverFill(_ show: Podcast) -> Double? {
+        coverFills[show.id] ?? (show.title == "Search Engine" ? 1 : nil)
+    }
+
+    func setCoverFill(_ value: Double?, for show: Podcast) {
+        coverFills[show.id] = value
+        UserDefaults.standard.set(coverFills, forKey: "coverFills")
     }
 
     func eject() {

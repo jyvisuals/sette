@@ -7,60 +7,89 @@ import XCTest
 
 final class PlaybackTests: XCTestCase {
     func testDoorReleasesBeforeLiftAndLatchesAfterSeating() {
-        let released = TapeMotion.frame(.swap, at: 0.22, landscape: false)
+        let released = TapeMotion.frame(.swap, at: 0.22)
         XCTAssertEqual(released.open, 1)
         XCTAssertEqual(released.lift, 0.25, accuracy: 0.001)
         XCTAssertTrue(released.outgoing)
-        let empty = TapeMotion.frame(.swap, at: 0.45, landscape: false)
+        let empty = TapeMotion.frame(.swap, at: 0.45)
         XCTAssertFalse(empty.outgoing)
         XCTAssertGreaterThan(empty.lift, 1.4)
-        let caught = TapeMotion.frame(.swap, at: 0.70, landscape: false)
+        let caught = TapeMotion.frame(.swap, at: 0.70)
         XCTAssertEqual(caught.open, 1)
         XCTAssertEqual(caught.lift, 0.25, accuracy: 0.02)
-        let closed = TapeMotion.frame(.swap, at: 1, landscape: false)
+        let closed = TapeMotion.frame(.swap, at: 1)
         XCTAssertEqual(closed.open, 0)
         XCTAssertEqual(closed.lift, 0, accuracy: 0.001)
-        XCTAssertGreaterThan(TapeMotion.frame(.eject, at: 1, landscape: false).lift, 1.4)
+        XCTAssertGreaterThan(TapeMotion.frame(.eject, at: 1).lift, 1.4)
     }
 
-    func testTopSurfaceStaysAttachedAndVisibleInBothOrientations() {
-        for wide in [false, true] {
-            let cleared = TapeHinge(
-                size: CGSize(width: 900, height: 528),
-                motion: .frame(.swap, at: 0.45, landscape: wide), landscape: wide)
-            let tail = CGPoint(x: 0, y: 505 * 0.987).applying(cleared.projection(.face))
-            XCTAssertLessThan(tail.y, wide ? -50 : -900)
-            for t in [0.22, 0.70] {
-                let hinge = TapeHinge(
-                    size: CGSize(width: 900, height: 528),
-                    motion: .frame(.swap, at: t, landscape: wide), landscape: wide)
-                for x in [0, hinge.cassetteWidth] {
-                    let edge = CGPoint(x: x, y: 0).applying(hinge.projection(.face))
-                    let rim = CGPoint(x: x, y: hinge.spineDepth).applying(hinge.projection(.spine))
-                    let back = CGPoint(x: x, y: 0).applying(hinge.projection(.spine))
-                    XCTAssertEqual(edge.x, rim.x, accuracy: 0.01)
-                    XCTAssertEqual(edge.y, rim.y, accuracy: 0.01)
-                    XCTAssertGreaterThan(rim.y - back.y, 40)
-                    if wide { XCTAssertGreaterThan(back.y, 0) }
-                }
+    func testTopSurfaceStaysAttachedAndTapeLeavesTheScreen() {
+        let cleared = TapeHinge(size: CGSize(width: 900, height: 528), motion: .frame(.swap, at: 0.45))
+        let tail = CGPoint(x: 0, y: 505 * 0.987).applying(cleared.projection(.face))
+        XCTAssertLessThan(tail.y, -50)
+        for t in [0.22, 0.70] {
+            let hinge = TapeHinge(size: CGSize(width: 900, height: 528), motion: .frame(.swap, at: t))
+            for x in [0, hinge.cassetteWidth] {
+                let edge = CGPoint(x: x, y: 0).applying(hinge.projection(.face))
+                let rim = CGPoint(x: x, y: hinge.spineDepth).applying(hinge.projection(.spine))
+                let back = CGPoint(x: x, y: 0).applying(hinge.projection(.spine))
+                XCTAssertEqual(edge.x, rim.x, accuracy: 0.01)
+                XCTAssertEqual(edge.y, rim.y, accuracy: 0.01)
+                XCTAssertGreaterThan(rim.y - back.y, 40)
+                XCTAssertGreaterThan(back.y, 0)
             }
         }
     }
 
-    func testTapeAxesAndSeekClamps() {
-        let up = CGSize(width: 0, height: -60)
-        let right = CGSize(width: 60, height: 0)
-        XCTAssertEqual(TapeStroke.relative(right, turn: 1), up)
-        XCTAssertEqual(TapeStroke.relative(up, turn: -1), right)
-        let seek = TapeStroke(delta: up, landscape: true, start: 0, position: 40)
-        XCTAssertEqual(seek.axis, .seek)
-        XCTAssertEqual(seek.distance(up, landscape: true), 60)
-        XCTAssertEqual(seek.seek(distance: 60, span: 350, duration: 100, end: 0.15), 70)
-        XCTAssertEqual(seek.seek(distance: -60, span: 350, duration: 100, end: 0.12), 25)
-        XCTAssertEqual(seek.seek(distance: 360, span: 350, duration: 100, end: 0.4), 100)
-        XCTAssertEqual(seek.seek(distance: -240, span: 350, duration: 100, end: 0.4), 0)
-        XCTAssertEqual(TapeStroke(delta: up, landscape: false, start: 0, position: 40).axis, .change)
-        XCTAssertEqual(TapeStroke(delta: right, landscape: true, start: 0, position: 40).axis, .change)
+    func testTapeWindsAlongAndChangesAcross() {
+        let down = CGSize(width: 8, height: 60)
+        let across = CGSize(width: -60, height: 12)
+        let stroke = TapeStroke(delta: down, start: 0, position: 40)
+        XCTAssertEqual(stroke.axis, .seek)
+        XCTAssertEqual(stroke.seek(distance: 60, span: 350, duration: 100, end: 0.15), 70)
+        XCTAssertEqual(stroke.seek(distance: -60, span: 350, duration: 100, end: 0.12), 25)
+        XCTAssertEqual(stroke.seek(distance: 360, span: 350, duration: 100, end: 0.4), 100)
+        XCTAssertEqual(stroke.seek(distance: -240, span: 350, duration: 100, end: 0.4), 0)
+        XCTAssertEqual(TapeStroke(delta: across, start: 0, position: 40).axis, .change)
+    }
+
+    @MainActor func testEveryHandFitsTheStrip() {
+        let box = CGSize(width: 398, height: 84)
+        for hand in TapeStyle.hands {
+            XCTAssertNotNil(UIFont(name: hand.font, size: 20), hand.font)
+            let long = Lettering.size(
+                "How a 1,000-Year-Old Tapestry Took London by Storm (Encore)", hand: hand, in: box)
+            XCTAssertGreaterThanOrEqual(long, 21, hand.font)
+            XCTAssertEqual(Lettering.size("Breath", hand: hand, in: box), hand.size)
+        }
+    }
+
+    func testShowsKeepTheirTapes() {
+        let ids = (0..<200).map { "show-\($0)" }
+        let shells = ids.map { TapeStyle.shell(Podcast(id: $0, title: $0, color: "#3399CC")) }
+        XCTAssertEqual(shells, ids.map { TapeStyle.shell(Podcast(id: $0, title: $0, color: "#3399CC")) })
+        var black = 0
+        var solid = 0
+        var clear = 0
+        for shell in shells {
+            switch shell {
+            case .black: black += 1
+            case .solid: solid += 1
+            case .clear: clear += 1
+            }
+        }
+        XCTAssertGreaterThan(min(black, solid, clear), 20)
+        XCTAssertEqual(Set(ids.map { TapeStyle.hand(Podcast(id: $0, title: $0)).font }).count, 5)
+    }
+
+    func testTimesInNotesBecomeLinks() {
+        let notes = "00:00 Intro\n4:10 Tides\n1:02:30 Credits\nAired at 99:99, ratio 1:2, past 2:30:00"
+        let found = NoteWriting.times(in: notes, duration: 4000).map(\.seconds)
+        XCTAssertEqual(found, [0, 250, 3750])
+        XCTAssertEqual(NoteWriting.times(in: notes, duration: 0).count, 0)
+        let text = NoteWriting.attributed(notes, duration: 4000, size: 19, pitch: 27)
+        let link = text.attribute(.link, at: 12, effectiveRange: nil) as? URL
+        XCTAssertEqual(link.flatMap(NoteWriting.time(in:)), 250)
     }
 
     @MainActor func testLocalPlaybackSeekSpeedPauseAndResume() async throws {

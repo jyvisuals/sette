@@ -18,6 +18,9 @@
 		2D3CF5CCA0F5F286E7752F8C /* Shows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9873293E59C93B5778EADB6 /* Shows.swift */; };
 		3A0F25B5206402D3A144C29A /* RankingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63BCA703B810F9A23810F48E /* RankingTests.swift */; };
 		411B4380ED742D15D24D9643 /* TapeMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9CC51DB8959F05286C133FB /* TapeMotion.swift */; };
+		F487E547ADF8C5147F40645E /* AdjustTapeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 714A41425DB81E23F1FE7F36 /* AdjustTapeView.swift */; };
+		98B1C88CB8A09EC6ACB7A3D1 /* NotesCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0206F57E466EC7FA2C2FD72 /* NotesCase.swift */; };
+		C11C05D655881046EAD7115A /* Plastic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39CFE642C239077BC5394E92 /* Plastic.swift */; };
 		465D2495BBC99ACC551205CF /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45A160ADA76FB23208915AAE /* Library.swift */; };
 		586B7BECF5F9BD424B9BD54C /* AddShow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38CF02E1BD7F533B4C0BAF9 /* AddShow.swift */; };
 		6D9155EB586F847BF16289E2 /* Downloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D10126349CC5CF3030040A /* Downloads.swift */; };
@@ -37,6 +40,14 @@
 		BCC6778673DB331BF860FEA8 /* CassetteFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4AE9D609133BB0F92BE26BD /* CassetteFace.swift */; };
 		C20FEACCB0F9914CFE364FAB /* SetteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C212B00169FB5F6698E6 /* SetteApp.swift */; };
 		C2E29DE5184F2A12A9F4D5A1 /* CaveatBrush-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 81117B72E610C112AE3390DF /* CaveatBrush-Regular.ttf */; };
+		D9D5FF32DBF1DE1932BD95C6 /* GochiHand-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FF6CAD36C03F1E4E56F29D4F /* GochiHand-OFL.txt */; };
+		273F23631D21FB46E2CA9E15 /* Kalam-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = B9CA61BFCCADC05A3CD0FAEA /* Kalam-OFL.txt */; };
+		9C003B4588E34A7F8A407103 /* PatrickHand-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 35CBD7A7119F6A43751F9692 /* PatrickHand-OFL.txt */; };
+		4B3E4A5EAFA2B58DF80AF107 /* PermanentMarker-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C73DB41075B1582F1AC5ACE5 /* PermanentMarker-LICENSE.txt */; };
+		15E676E52F206F221C38D6C7 /* GochiHand-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C1B0F2C5E6686FA069616F42 /* GochiHand-Regular.ttf */; };
+		6C58A87239DD440BB25CA412 /* Kalam-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B3DB0AB35BDBCE1B3DCA7904 /* Kalam-Bold.ttf */; };
+		44A8CA544438A37D37A64397 /* PatrickHand-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 818CF3C827523C64C0F121CC /* PatrickHand-Regular.ttf */; };
+		C2BD9E590880CCE27C85715D /* PermanentMarker-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3EBE10760971543FAA2287B6 /* PermanentMarker-Regular.ttf */; };
 		CE2BA96ECBACC484A57FA013 /* Transport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 070315FAA83DE69B6FDA9B25 /* Transport.swift */; };
 		D124D073154EBE82C0302A93 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98B6F5691DC082312AC7223A /* Models.swift */; };
 		DB675E0F1777F8DA197D7D67 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB198335B2A365BCE39A9D0 /* PlayerView.swift */; };
@@ -93,6 +104,14 @@
 		795948768BAA9292B4B7A8E5 /* Style.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Style.swift; sourceTree = "<group>"; };
 		805F0790855DD525DCACD102 /* FilterDiscover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterDiscover.swift; sourceTree = "<group>"; };
 		81117B72E610C112AE3390DF /* CaveatBrush-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CaveatBrush-Regular.ttf"; sourceTree = "<group>"; };
+		FF6CAD36C03F1E4E56F29D4F /* GochiHand-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "GochiHand-OFL.txt"; sourceTree = "<group>"; };
+		B9CA61BFCCADC05A3CD0FAEA /* Kalam-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Kalam-OFL.txt"; sourceTree = "<group>"; };
+		35CBD7A7119F6A43751F9692 /* PatrickHand-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "PatrickHand-OFL.txt"; sourceTree = "<group>"; };
+		C73DB41075B1582F1AC5ACE5 /* PermanentMarker-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "PermanentMarker-LICENSE.txt"; sourceTree = "<group>"; };
+		C1B0F2C5E6686FA069616F42 /* GochiHand-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "GochiHand-Regular.ttf"; sourceTree = "<group>"; };
+		B3DB0AB35BDBCE1B3DCA7904 /* Kalam-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Kalam-Bold.ttf"; sourceTree = "<group>"; };
+		818CF3C827523C64C0F121CC /* PatrickHand-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PatrickHand-Regular.ttf"; sourceTree = "<group>"; };
+		3EBE10760971543FAA2287B6 /* PermanentMarker-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PermanentMarker-Regular.ttf"; sourceTree = "<group>"; };
 		894779BA478E7B6E054A91A2 /* CassettePrint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePrint.swift; sourceTree = "<group>"; };
 		922D7097D145CCDF61C2490E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		92F0C4743B0776462E7C219F /* CassetteDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteDeck.swift; sourceTree = "<group>"; };
@@ -112,6 +131,9 @@
 		E70551A50AE36A9786491652 /* SetteUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SetteUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E9B1EB81BBDD1EF66142A01D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E9CC51DB8959F05286C133FB /* TapeMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeMotion.swift; sourceTree = "<group>"; };
+		714A41425DB81E23F1FE7F36 /* AdjustTapeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdjustTapeView.swift; sourceTree = "<group>"; };
+		C0206F57E466EC7FA2C2FD72 /* NotesCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesCase.swift; sourceTree = "<group>"; };
+		39CFE642C239077BC5394E92 /* Plastic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plastic.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +165,9 @@
 				A9873293E59C93B5778EADB6 /* Shows.swift */,
 				795948768BAA9292B4B7A8E5 /* Style.swift */,
 				E9CC51DB8959F05286C133FB /* TapeMotion.swift */,
+				714A41425DB81E23F1FE7F36 /* AdjustTapeView.swift */,
+				C0206F57E466EC7FA2C2FD72 /* NotesCase.swift */,
+				39CFE642C239077BC5394E92 /* Plastic.swift */,
 				070315FAA83DE69B6FDA9B25 /* Transport.swift */,
 			);
 			path = Views;
@@ -205,6 +230,14 @@
 				1EA8096F15A7F522C01C8BC8 /* Assets.xcassets */,
 				C1FE2143EA1DAD50215C8ABF /* CaveatBrush-OFL.txt */,
 				81117B72E610C112AE3390DF /* CaveatBrush-Regular.ttf */,
+				FF6CAD36C03F1E4E56F29D4F /* GochiHand-OFL.txt */,
+				B9CA61BFCCADC05A3CD0FAEA /* Kalam-OFL.txt */,
+				35CBD7A7119F6A43751F9692 /* PatrickHand-OFL.txt */,
+				C73DB41075B1582F1AC5ACE5 /* PermanentMarker-LICENSE.txt */,
+				C1B0F2C5E6686FA069616F42 /* GochiHand-Regular.ttf */,
+				B3DB0AB35BDBCE1B3DCA7904 /* Kalam-Bold.ttf */,
+				818CF3C827523C64C0F121CC /* PatrickHand-Regular.ttf */,
+				3EBE10760971543FAA2287B6 /* PermanentMarker-Regular.ttf */,
 				93FDBF83E674D28761B5FB49 /* Directory.json */,
 				E9B1EB81BBDD1EF66142A01D /* Info.plist */,
 				922D7097D145CCDF61C2490E /* PrivacyInfo.xcprivacy */,
@@ -364,6 +397,14 @@
 				F38E2216C99734D43FDFE042 /* Assets.xcassets in Resources */,
 				1739790025A0EB8C178C5A65 /* CaveatBrush-OFL.txt in Resources */,
 				C2E29DE5184F2A12A9F4D5A1 /* CaveatBrush-Regular.ttf in Resources */,
+				D9D5FF32DBF1DE1932BD95C6 /* GochiHand-OFL.txt in Resources */,
+				273F23631D21FB46E2CA9E15 /* Kalam-OFL.txt in Resources */,
+				9C003B4588E34A7F8A407103 /* PatrickHand-OFL.txt in Resources */,
+				4B3E4A5EAFA2B58DF80AF107 /* PermanentMarker-LICENSE.txt in Resources */,
+				15E676E52F206F221C38D6C7 /* GochiHand-Regular.ttf in Resources */,
+				6C58A87239DD440BB25CA412 /* Kalam-Bold.ttf in Resources */,
+				44A8CA544438A37D37A64397 /* PatrickHand-Regular.ttf in Resources */,
+				C2BD9E590880CCE27C85715D /* PermanentMarker-Regular.ttf in Resources */,
 				ADA2BC3AF09024627424FB8F /* Directory.json in Resources */,
 				12A3A6B3D346A27216A639DB /* PrivacyInfo.xcprivacy in Resources */,
 				DF66331BA46E172AF7E190CA /* ZIPFoundation-LICENSE.txt in Resources */,
@@ -415,6 +456,9 @@
 				FA9C9846406253BB91360612 /* SimulatorFixtures.swift in Sources */,
 				2ADEFE7DDF53ED2967B3342A /* Style.swift in Sources */,
 				411B4380ED742D15D24D9643 /* TapeMotion.swift in Sources */,
+				F487E547ADF8C5147F40645E /* AdjustTapeView.swift in Sources */,
+				98B1C88CB8A09EC6ACB7A3D1 /* NotesCase.swift in Sources */,
+				C11C05D655881046EAD7115A /* Plastic.swift in Sources */,
 				CE2BA96ECBACC484A57FA013 /* Transport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

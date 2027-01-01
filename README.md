@@ -19,9 +19,11 @@ The checked-in project is ready to use. If you change targets or add source file
 
 Tap the artwork or show name to open a show. Tap an episode to play it. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
 
-The color on the player recedes as the episode plays. Swipe down on the cassette for the next tape or up for the previous one. Flick left to rewind 15 seconds or right to advance 30 seconds. Drag slowly to scrub, or tap the minute counter for the slider. The wide chevron reveals scrollable show notes. Eject returns to Feed with playback and the queue intact.
+The color on the player recedes as the episode plays. The cassette stands on its end, so drag down to wind ahead or up to rewind. A quick flick down skips 30 seconds ahead, and up goes back 15. Swipe left for the next tape or right for the previous one. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject returns to Feed with playback and the queue intact.
 
-Tap the cassette to fill the screen sideways, even with portrait lock enabled. In this view, swipe right for the next tape or left for the previous one. Flick up to advance or down to rewind. Tap again to return. Switching tapes preserves pause and follows the Feed order from when you opened the player.
+The arrow below the tape slides up a cassette case with the show notes written on its insert. Tap a time in the notes to jump there. Swipe the case down to put it away.
+
+Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
 
 Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. **Try it** saves one episode without following the show. **Skip** dismisses it.
 
@@ -49,5 +51,6 @@ Use **Product → Test** on an iPhone simulator. Tests use fabricated records an
 
 - [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) reads backup archives. Its [MIT license](Sette/ZIPFoundation-LICENSE.txt) is included in the app.
 - The mixtape is lettered in [Caveat Brush](https://fonts.google.com/specimen/Caveat+Brush) under the [SIL Open Font License](Sette/CaveatBrush-OFL.txt).
+- Tapes also use [Patrick Hand](Sette/PatrickHand-OFL.txt), [Kalam](Sette/Kalam-OFL.txt) and [Gochi Hand](Sette/GochiHand-OFL.txt) under the SIL Open Font License, and [Permanent Marker](Sette/PermanentMarker-LICENSE.txt) under the Apache License 2.0.
 - Public feed references in `Sette/Directory.json` were selected from the [Podcast Index catalog](https://github.com/Podcastindex-org/database). Episode text and artwork are loaded from publishers.
 - Sette is an independent app. Pocket Casts is referenced for backup compatibility.

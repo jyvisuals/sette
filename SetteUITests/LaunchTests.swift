@@ -89,28 +89,29 @@ import XCTest
         XCTAssertTrue(app.staticTexts["After the Storm"].waitForExistence(timeout: 3))
     }
 
-    func testChangingTapesAndSeekingInBothOrientations() throws {
+    func testChangingTapesAndWinding() throws {
         launch("-show-player")
-        button("transport.play").tap()
         let tape = button("player.tape")
         let first = tape.label
+        tape.tap()
+        XCTAssertEqual(button("transport.play").label, "Play")
         let initialTime = tape.value as? String
-        tape.swipeDown()
+        tape.swipeLeft()
         XCTAssertTrue(
             tape.wait(for: \.label, toEqual: "Common Ground, What happens after the tide goes out?", timeout: 4))
         XCTAssertEqual(button("transport.play").label, "Play")
-        tape.tap()
-        let wide = button("player.landscape")
-        image("Landscape")
-        // In portrait coordinates the sideways player has its top edge on the right.
-        wide.swipeUp()
-        XCTAssertTrue(wide.wait(for: \.label, toEqual: first, timeout: 4))
-        XCTAssertEqual(wide.value as? String, initialTime)
-        let beforeSeek = wide.value as? String
-        drag(wide, from: 0.40, to: 0.73)
-        XCTAssertNotEqual(wide.value as? String, beforeSeek)
-        wide.tap()
-        XCTAssertEqual(button("player.tape").label, first)
+        image("Second tape")
+        // The door has to close before the next change.
+        XCTAssertTrue(button("player.notes").waitForExistence(timeout: 2))
+        Thread.sleep(forTimeInterval: 1.4)
+        tape.swipeRight()
+        XCTAssertTrue(tape.wait(for: \.label, toEqual: first, timeout: 4))
+        XCTAssertEqual(tape.value as? String, initialTime)
+        Thread.sleep(forTimeInterval: 1.4)
+        let start = tape.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let end = tape.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.03)
+        XCTAssertNotEqual(tape.value as? String, initialTime)
         XCTAssertEqual(button("transport.play").label, "Play")
     }
 
@@ -177,7 +178,8 @@ import XCTest
         XCTAssertEqual(wheel.value as? String, "1×")
         button("Done").tap()
         XCTAssertEqual(button("player.time").label, paused)
-        button("player.notes").tap()
+        button("notes.close").tap()
+        XCTAssertTrue(button("player.notes").waitForExistence(timeout: 3))
         button("player.show").tap()
         XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()

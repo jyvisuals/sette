@@ -8,11 +8,8 @@ struct PlayerView: View {
     @State private var scrubber = false
     @State private var preview: Double?
     @State private var loadingNotes = false
-    @State private var formattedNotes = AttributedString()
     @State private var person = ""
     @State private var cycle: DoorCycle?
-    @State private var landscape = false
-    @State private var turn = 1
     @State private var cover: (url: String, image: UIImage)?
     @State private var order: [String] = []
     @State private var stroke: TapeStroke?
@@ -31,57 +28,45 @@ struct PlayerView: View {
 
     var body: some View {
         if let episode = deck.episode, let show = deck.show {
-            let tape = LoadedTape(episode: episode, show: show, image: artwork(show), progress: progress)
-            Group {
-                if landscape {
-                    immersive(tape)
-                } else {
-                    player(tape)
+            let tape = LoadedTape(
+                episode: episode, show: show, image: artwork(show), progress: progress, fill: model.coverFill(show))
+            player(tape)
+                .sheet(isPresented: $settings) {
+                    PlaybackSettings().presentationDetents([.height(400), .large])
+                        .presentationDragIndicator(.hidden)
+                        .presentationBackground(Color(hex: "#2E2734"))
                 }
-            }
-            .statusBarHidden(landscape)
-            .persistentSystemOverlays(landscape ? .hidden : .automatic)
-            .sheet(isPresented: $settings) {
-                PlaybackSettings().presentationDetents([.height(400), .large])
-                    .presentationDragIndicator(.hidden)
-                    .presentationBackground(Color(hex: "#2E2734"))
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-                followOrientation()
-            }
-            .onChange(of: episode.id, initial: true) { _, id in
-                updateTape(id)
-            }
-            .onChange(of: dragging) { _, active in
-                if !active && stroke != nil { clearStroke() }
-            }
-            .task(id: cycle?.start) {
-                guard let cycle else { return }
-                do {
-                    try await Task.sleep(for: .seconds(cycle.change.duration))
-                } catch { return }
-                if cycle.change == .eject { model.eject() } else { self.cycle = nil }
-            }
-            .task(id: episode.id) {
-                guard let url = URL.podcast(show.artwork),
-                    let image = await Artwork.shared.thumbnail(url, pixels: 1024), !Task.isCancelled
-                else { return }
-                cover = (show.artwork, image)
-                deck.setArtwork(image, for: show.id)
-                if show.coverColor.isEmpty { model.learnColor(show.id, from: image) }
-            }
-            .task(id: notes ? episode.id : nil) {
-                guard notes else { return }
-                formattedNotes = Self.notesText(episode.notes)
-                loadingNotes = true
-                defer { loadingNotes = false }
-                await model.loadNotes(episode, show: show)
-                guard !Task.isCancelled, let updated = deck.episode, updated.id == episode.id else { return }
-                formattedNotes = Self.notesText(updated.notes)
-                if updated.guest.isEmpty {
-                    person = await People.guest(title: updated.displayTitle, excluding: show.author)
+                .onChange(of: episode.id, initial: true) { _, id in
+                    updateTape(id)
                 }
-            }
+                .onChange(of: dragging) { _, active in
+                    if !active && stroke != nil { clearStroke() }
+                }
+                .task(id: cycle?.start) {
+                    guard let cycle else { return }
+                    do {
+                        try await Task.sleep(for: .seconds(cycle.change.duration))
+                    } catch { return }
+                    if cycle.change == .eject { model.eject() } else { self.cycle = nil }
+                }
+                .task(id: episode.id) {
+                    guard let url = URL.podcast(show.artwork),
+                        let image = await Artwork.shared.thumbnail(url, pixels: 1024), !Task.isCancelled
+                    else { return }
+                    cover = (show.artwork, image)
+                    deck.setArtwork(image, for: show.id)
+                    if show.coverColor.isEmpty { model.learnColor(show.id, from: image) }
+                }
+                .task(id: notes ? episode.id : nil) {
+                    guard notes else { return }
+                    loadingNotes = true
+                    defer { loadingNotes = false }
+                    await model.loadNotes(episode, show: show)
+                    guard !Task.isCancelled, let updated = deck.episode, updated.id == episode.id else { return }
+                    if updated.guest.isEmpty {
+                        person = await People.guest(title: updated.displayTitle, excluding: show.author)
+                    }
+                }
         }
     }
 
@@ -92,28 +77,24 @@ struct PlayerView: View {
                     .ignoresSafeArea()
                 VStack(spacing: 0) {
                     playerHeader(tape.show)
-                    if notes {
-                        identity(tape.episode, show: tape.show)
-                            .padding(.horizontal, 24)
-                        if scrubber { timing }
-                        noteToggle.padding(.horizontal, 24)
-                        showNotes(tape.episode)
-                    } else {
-                        Spacer(minLength: 8)
-                        let width = min(geo.size.width * 0.93, geo.size.height * 0.78)
-                        surface(tape, width: width, height: width * 528 / 900)
-                            .zIndex(1)
-                        if scrubber || preview != nil { timing }
-                        noteToggle
-                        if let error = deck.failure {
-                            Text(error).font(.subheadline).foregroundStyle(Color.cream)
-                                .multilineTextAlignment(.center).padding(.horizontal, 20)
-                        }
-                        Spacer(minLength: 8)
+                    stage(tape)
+                    if scrubber { timing.padding(.bottom, 6) }
+                    if let error = deck.failure {
+                        Text(error).font(.subheadline).foregroundStyle(Color.cream)
+                            .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 6)
                     }
                 }
                 .padding(.bottom, 65)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                if notes {
+                    NotesCase(
+                        episode: tape.episode, show: tape.show,
+                        guest: tape.episode.guest.isEmpty ? person : tape.episode.guest, image: tape.image,
+                        loading: loadingNotes, seek: { deck.seek(to: $0) }, close: { show(notes: false) }
+                    )
+                    .padding(.horizontal, 12).padding(.top, 56).padding(.bottom, 66)
+                    .transition(reduced ? .opacity : .move(edge: .bottom))
+                }
                 MechanicalKeys(
                     safeArea: geo.safeAreaInsets.bottom, settings: { settings = true },
                     eject: eject, changing: cycle != nil
@@ -124,65 +105,72 @@ struct PlayerView: View {
         }
     }
 
-    private func immersive(_ tape: LoadedTape) -> some View {
+    private func stage(_ tape: LoadedTape) -> some View {
         GeometryReader { geo in
-            let rotated = geo.size.height > geo.size.width
-            let width = max(geo.size.height, geo.size.width)
-            let height = min(geo.size.height, geo.size.width)
-            ZStack(alignment: .topTrailing) {
-                DeckChassis()
-                surface(tape, width: width, height: height)
-                MinuteCounter(remaining: deck.duration > 0 ? remaining : nil, stacked: true)
-                    .padding(.top, 16).padding(.trailing, width * 0.04)
-                    .allowsHitTesting(false)
-            }
-            .frame(width: width, height: height)
-            .rotationEffect(.degrees(rotated ? Double(turn * 90) : 0))
-            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            let height = max(1, min(geo.size.height - 8, (geo.size.width - 14) * 900 / 528))
+            let width = height * 528 / 900
+            surface(tape, width: width, height: height)
+                .overlay(alignment: .bottom) { arrow(height: height) }
+                .scaleEffect(notes && !reduced ? 0.93 : 1)
+                .opacity(notes ? 0.38 : 1)
+                .accessibilityHidden(notes)
+                .frame(width: geo.size.width, height: geo.size.height)
         }
-        .ignoresSafeArea()
-        .accessibilityAction(.escape) { landscape = false }
+        .zIndex(1)
     }
 
+    /// The deck is drawn lying down. Stand it on its end.
     private func surface(_ tape: LoadedTape, width: CGFloat, height: CGFloat) -> some View {
-        let deckWidth: CGFloat = landscape ? min(width * 0.77, height * 1.575) : width
-        let frameHeight: CGFloat = deckWidth * (528.0 / 900.0)
         let running = deck.playing && !deck.waiting && preview == nil
-        let rotation = landscape ? turn : 0
-        let hardware = CassetteDeck(tape: tape, cycle: cycle, playing: running, landscape: landscape)
-            .frame(width: deckWidth, height: frameHeight)
-        return ZStack { hardware }
+        return CassetteDeck(tape: tape, cycle: cycle, playing: running)
+            .frame(width: height, height: width)
+            .rotationEffect(.degrees(90))
             .frame(width: width, height: height)
             .contentShape(Rectangle())
-            .onTapGesture(perform: toggleView)
-            .gesture(tapeGesture(turn: rotation, span: landscape ? height : width))
+            .onTapGesture {
+                if cycle == nil && stroke == nil { deck.toggle() }
+            }
+            .gesture(tapeGesture(span: height))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(tape.show.title), \(tape.episode.displayTitle)")
             .accessibilityValue(timeLabel)
-            .accessibilityHint(landscape ? "Return to player" : "Open landscape tape deck")
+            .accessibilityHint(deck.playing ? "Pause" : "Play")
             .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier(landscape ? "player.landscape" : "player.tape")
-            .accessibilityAction { toggleView() }
+            .accessibilityIdentifier("player.tape")
+            .accessibilityAction { deck.toggle() }
             .accessibilityAction(named: "Next tape") { changeTape(1) }
             .accessibilityAction(named: "Previous tape") { changeTape(-1) }
             .accessibilityAction(named: "Forward 30 seconds") { deck.skip(30) }
             .accessibilityAction(named: "Back 15 seconds") { deck.skip(-15) }
+            .accessibilityAction(named: "Show notes") { show(notes: true) }
     }
 
-    private func followOrientation() {
-        guard cycle == nil else { return }
-        switch UIDevice.current.orientation {
-        case .landscapeRight: turn = -1
-        case .landscapeLeft: turn = 1
-        default: break
+    /// Cut into the deck in the gap below the tape.
+    private func arrow(height: CGFloat) -> some View {
+        Button {
+            show(notes: true)
+        } label: {
+            let stroke = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
+            ZStack {
+                Chevron().stroke(.black, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    .offset(y: -1)
+                Chevron().stroke(Color(hex: "#A3958D"), style: stroke)
+            }
+            .frame(width: 42, height: 9)
+            .padding(.bottom, height * 0.031)
+            .frame(width: 150, height: 44, alignment: .bottom)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .opacity(cycle == nil ? 1 : 0)
+        .animation(reduced ? nil : Motion.change, value: cycle == nil)
+        .accessibilityLabel("Show notes")
+        .accessibilityIdentifier("player.notes")
     }
 
-    private func toggleView() {
-        guard cycle == nil, stroke == nil else { return }
-        followOrientation()
-        scrubber = false
-        landscape.toggle()
+    private func show(notes open: Bool) {
+        guard !open || cycle == nil else { return }
+        withAnimation(reduced ? Motion.change : .spring(duration: 0.46, bounce: 0.13)) { notes = open }
     }
 
     private func artwork(_ show: Podcast) -> UIImage? {
@@ -205,7 +193,8 @@ struct PlayerView: View {
         if let (old, show) = model.outgoingTape {
             model.outgoingTape = nil
             if !reduced && cycle?.change != .eject {
-                let previous = LoadedTape(episode: old, show: show, image: artwork(show), progress: old.fraction)
+                let previous = LoadedTape(episode: old, show: show, image: artwork(show), progress: old.fraction,
+                    fill: model.coverFill(show))
                 cycle = DoorCycle(change: .swap, outgoing: previous)
             }
         }
@@ -242,31 +231,28 @@ struct PlayerView: View {
         preview = nil
     }
 
-    private func tapeGesture(turn: Int, span: CGFloat) -> some Gesture {
+    private func tapeGesture(span: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
                 guard cycle == nil else { return }
-                let delta = TapeStroke.relative(value.translation, turn: turn)
                 let now = value.time.timeIntervalSinceReferenceDate
-                let motion =
-                    stroke ?? TapeStroke(delta: delta, landscape: landscape, start: now, position: deck.position)
+                let motion = stroke ?? TapeStroke(delta: value.translation, start: now, position: deck.position)
                 stroke = motion
                 guard motion.axis == .seek, deck.duration > 0, now - motion.start > 0.10 else { return }
-                let shift = motion.distance(delta, landscape: landscape)
-                preview = motion.seek(distance: shift, span: span, duration: deck.duration, end: now)
+                preview = motion.seek(
+                    distance: value.translation.height, span: span, duration: deck.duration, end: now)
             }
             .onEnded { value in
                 defer { clearStroke() }
                 guard let stroke, cycle == nil else { return }
-                let delta = TapeStroke.relative(value.translation, turn: turn)
-                let shift = stroke.distance(delta, landscape: landscape)
+                let move = value.translation
                 if stroke.axis == .change {
-                    if abs(shift) >= 38 { changeTape(shift > 0 ? 1 : -1) }
-                } else if abs(shift) > 12, deck.duration > 0 {
+                    if abs(move.width) >= 38 { changeTape(move.width < 0 ? 1 : -1) }
+                } else if abs(move.height) > 12, deck.duration > 0 {
                     deck.seek(
                         to: stroke.seek(
-                            distance: shift, span: span, duration: deck.duration,
+                            distance: move.height, span: span, duration: deck.duration,
                             end: value.time.timeIntervalSinceReferenceDate))
                 }
             }
@@ -279,9 +265,14 @@ struct PlayerView: View {
             } label: {
                 HStack(spacing: 5) {
                     if deck.waiting { ProgressView().tint(Color.cream).controlSize(.small) }
-                    Text(deck.waiting ? "Loading" : (deck.playing ? "Now playing" : "Paused"))
-                        .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                    Image(systemName: "chevron.right").font(.caption2.bold()).opacity(0.6)
+                    if let preview {
+                        Text("\(preview.timecode) of \(deck.duration.timecode)")
+                            .font(.subheadline.bold()).monospacedDigit().lineLimit(1)
+                    } else {
+                        Text(deck.waiting ? "Loading" : (deck.playing ? "Now playing" : "Paused"))
+                            .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                        Image(systemName: "chevron.right").font(.caption2.bold()).opacity(0.6)
+                    }
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
@@ -336,101 +327,6 @@ struct PlayerView: View {
             }
         }
         .padding(.horizontal, 28).padding(.top, 12)
-    }
-
-    private func identity(_ item: Episode, show: Podcast) -> some View {
-        var display = item
-        display.guest = !item.guest.isEmpty ? item.guest : person
-        return VStack(alignment: .leading, spacing: 9) {
-            Button {
-                model.navigate(.show(show.id))
-            } label: {
-                HStack(spacing: 10) {
-                    Cover(show: show, size: 54, art: true)
-                    Text(show.title).font(.headline.bold()).lineLimit(2).multilineTextAlignment(.leading)
-                    Image(systemName: "chevron.right").font(.footnote.bold()).opacity(0.65)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open \(show.title)")
-            .accessibilityIdentifier("notes.show")
-            let name = display.guest
-            GuestTitle(episode: display, show: show, style: .title2, underline: true)
-                .tracking(show.deep ? -0.55 : -0.85)
-                .lineSpacing(0.3)
-                .lineLimit(3)
-                .minimumScaleFactor(0.68)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { if !name.isEmpty { model.navigate(.guest(name)) } }
-                .accessibilityAddTraits(name.isEmpty ? .isHeader : .isButton)
-                .accessibilityHint(name.isEmpty ? "" : "Show other episodes with \(name)")
-            if !name.isEmpty && item.displayTitle.range(of: name, options: .caseInsensitive) == nil {
-                Button(name) { model.navigate(.guest(name)) }.foregroundStyle(Color.cream)
-            }
-        }
-    }
-
-    private var noteToggle: some View {
-        Button {
-            withAnimation(reduced ? nil : Motion.open) { notes.toggle() }
-        } label: {
-            Path { p in
-                p.move(to: CGPoint(x: 2, y: 2))
-                p.addLine(to: CGPoint(x: 24, y: 14))
-                p.addLine(to: CGPoint(x: 46, y: 2))
-            }
-            .stroke(Color.cream.opacity(0.50), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            .frame(width: 48, height: 16)
-            .rotationEffect(.degrees(notes ? 180 : 0))
-            .frame(maxWidth: .infinity, minHeight: notes ? 46 : 68)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(notes ? "Hide show notes" : "Show notes")
-        .accessibilityIdentifier("player.notes")
-    }
-
-    private func showNotes(_ episode: Episode) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Show notes").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    if loadingNotes { ProgressView().controlSize(.small) }
-                }
-                if episode.published > 0 {
-                    Text(Date(timeIntervalSince1970: episode.published).formatted(date: .long, time: .omitted))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.cream.opacity(0.83))
-                }
-                if formattedNotes.characters.isEmpty && !loadingNotes {
-                    Text("No notes for this episode.").foregroundStyle(Color.quieter)
-                } else {
-                    Text(formattedNotes).lineSpacing(5).font(.body).textSelection(.enabled).tint(Color.cream)
-                }
-                if let url = URL.podcast(episode.link) {
-                    Link(destination: url) { Label("Episode website", systemImage: "arrow.up.right") }
-                        .font(.subheadline.bold()).foregroundStyle(Color.cream).padding(.vertical, 6)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24).padding(.bottom, 32)
-        }.id(episode.id)
-            .accessibilityIdentifier("player.notes.scroll")
-    }
-
-    private static func notesText(_ source: String) -> AttributedString {
-        let plain = Notes.plain(source)
-        let result = NSMutableAttributedString(string: plain)
-        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-            for match in detector.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
-                if let value = match.url?.absoluteString, let url = URL.podcast(value) {
-                    result.addAttribute(.link, value: url, range: match.range)
-                }
-            }
-        }
-        return AttributedString(result)
     }
 }
 

@@ -5,6 +5,7 @@ struct LoadedTape {
     let show: Podcast
     let image: UIImage?
     let progress: Double
+    var fill: Double?
 }
 
 struct DoorCycle {
@@ -17,19 +18,18 @@ struct CassetteDeck: View {
     let tape: LoadedTape
     let cycle: DoorCycle?
     let playing: Bool
-    let landscape: Bool
 
     var body: some View {
         GeometryReader { proxy in
-            DeckBay().shadow(color: .black.opacity(0.43), radius: 12, y: 8)
+            // The player turns the deck on its end, so its shadows fall along x.
+            DeckBay().shadow(color: .black.opacity(0.43), radius: 12, x: 8)
             TimelineView(.animation(paused: cycle == nil)) { clock in
                 let frame =
                     cycle.map {
                         TapeMotion.frame(
-                            $0.change, at: clock.date.timeIntervalSince($0.start) / $0.change.duration,
-                            landscape: landscape)
+                            $0.change, at: clock.date.timeIntervalSince($0.start) / $0.change.duration)
                     } ?? TapeMotion()
-                let hinge = TapeHinge(size: proxy.size, motion: frame, landscape: landscape)
+                let hinge = TapeHinge(size: proxy.size, motion: frame)
                 door(hinge, showing: frame.outgoing ? cycle?.outgoing ?? tape : tape)
             }
         }
@@ -40,21 +40,22 @@ struct CassetteDeck: View {
     private func door(_ hinge: TapeHinge, showing item: LoadedTape) -> some View {
         let motion = hinge.motion
         let height = hinge.cassetteWidth * 505 / 800
+        let shell = TapeStyle.shell(item.show)
         let bottom = hinge.size.height - hinge.top - 13 * hinge.scale
         return ZStack(alignment: .topLeading) {
             CassetteFace(
                 image: item.image, title: item.episode.displayTitle, tint: item.show.tint, progress: item.progress,
                 playing: playing && cycle == nil, speed: item.show.speed, duration: item.episode.duration,
-                showName: item.show.title
+                showName: item.show.title, shell: shell, hand: TapeStyle.hand(item.show), fill: item.fill
             )
             .frame(width: hinge.cassetteWidth, height: height)
             .frame(height: min(height, bottom), alignment: .top)
             .clipped()
-            .shadow(color: .black.opacity(0.7 * motion.open), radius: 6, y: 5)
+            .shadow(color: .black.opacity(0.7 * motion.open), radius: 6, x: 5)
             .projectionEffect(hinge.projection(.face))
 
             if motion.open > 0 {
-                CassetteSpine()
+                TapeEdge(shell: shell)
                     .frame(width: hinge.cassetteWidth, height: hinge.spineDepth)
                     .opacity(min(1, motion.open * 3))
                     .projectionEffect(hinge.projection(.spine))
@@ -70,7 +71,6 @@ struct CassetteDeck: View {
 struct MinuteCounter: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     let remaining: Double?
-    var stacked = false
 
     private var reading: String {
         guard let remaining, remaining.isFinite else { return "––" }
@@ -78,8 +78,7 @@ struct MinuteCounter: View {
     }
 
     var body: some View {
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
-        layout {
+        HStack(spacing: 6) {
             HStack(spacing: 1.2) {
                 let wheels = Array(reading)
                 ForEach(wheels.indices, id: \.self) { index in
@@ -113,37 +112,5 @@ struct MinuteCounter: View {
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(remaining == nil ? "Duration unknown" : "\(reading) minutes left")
-    }
-}
-
-struct DeckChassis: View {
-    var body: some View {
-        Canvas { context, size in
-            let area = CGRect(origin: .zero, size: size)
-            context.fill(
-                Path(area),
-                with: .linearGradient(
-                    Gradient(colors: [
-                        Color(hex: "#453F3D"), Color(hex: "#252328"),
-                        Color(hex: "#16151A"), Color(hex: "#2A272C"),
-                    ]),
-                    startPoint: CGPoint(x: 0, y: -size.height * 0.08),
-                    endPoint: CGPoint(x: size.width * 0.25, y: size.height * 1.1)))
-            for x in stride(from: 0, to: size.width, by: 2.3 as CGFloat) {
-                context.fill(
-                    Path(CGRect(x: x, y: 0, width: 0.8, height: size.height)), with: .color(.black.opacity(0.075)))
-            }
-            for x in [size.width * 0.065, size.width * 0.935] {
-                for i in -14...14 {
-                    let y = size.height * (0.5 + CGFloat(i) * 0.0205)
-                    let rect = CGRect(x: x - size.width * 0.016, y: y, width: size.width * 0.032, height: 3)
-                    context.fill(
-                        Path(roundedRect: rect.offsetBy(dx: 0, dy: 1), cornerRadius: 1),
-                        with: .color(.white.opacity(0.2)))
-                    context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(.black.opacity(0.82)))
-                }
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
