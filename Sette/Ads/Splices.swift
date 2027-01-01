@@ -18,6 +18,8 @@ struct Splices: Equatable, Sendable {
 
     var duration: Double
     var pieces: [Piece]
+    /// One bitrate from start to end, so a player gets the times right even in a stream.
+    var steady: Bool
 
     /// Nil when the file isn’t an MP3, or is too short to say.
     static func read(_ file: URL) -> Splices? {
@@ -70,7 +72,8 @@ struct Splices: Equatable, Sendable {
             pieces[n].start = frames[starts[n]].time
             pieces[n].end = n + 1 < starts.count ? frames[starts[n + 1]].time : duration
         }
-        return Splices(duration: duration, pieces: pieces)
+        let steady = makers.allSatisfy { $0.bitrate > 0 && $0.bitrate == makers[0].bitrate }
+        return Splices(duration: duration, pieces: pieces, steady: steady)
     }
 
     private struct Maker: Equatable {
