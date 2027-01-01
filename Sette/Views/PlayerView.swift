@@ -27,7 +27,7 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        if let episode = deck.episode, let show = deck.show {
+        if let episode = deck.episode, let show = deck.show.map(model.colored) {
             let tape = LoadedTape(
                 episode: episode, show: show, image: artwork(show), progress: progress, fill: model.coverFill(show))
             player(tape)

@@ -194,6 +194,14 @@ final class Session {
         page = tab
     }
 
+    /// The player holds its own copy of a show, from before its cover color was learned.
+    func colored(_ show: Podcast) -> Podcast {
+        guard let color = shelf.shows[show.id]?.coverColor, color != show.coverColor else { return show }
+        var show = show
+        show.coverColor = color
+        return show
+    }
+
     /// Nil when the cover decides for itself.
     func coverFill(_ show: Podcast) -> Double? {
         coverFills[show.id] ?? (show.title == "Search Engine" ? 1 : nil)
@@ -219,7 +227,7 @@ final class Session {
         let current = shelf.episodes[item.id] ?? item
         if deck.episode?.id != item.id {
             if let old = deck.episode, let previous = deck.show {
-                outgoingTape = (old, previous)
+                outgoingTape = (old, colored(previous))
             }
             let source = localAudio ?? downloads.url(for: current)
             deck.load(current, show: shelf.shows[show.id] ?? show, source: source, autoplay: autoplay)

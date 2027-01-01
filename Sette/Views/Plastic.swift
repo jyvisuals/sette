@@ -32,7 +32,10 @@ enum TapeStyle {
     static func number(_ id: String) -> UInt32 {
         var value: UInt32 = 2_166_136_261
         for byte in id.utf8 { value = (value ^ UInt32(byte)) &* 16_777_619 }
-        return value ^ (value >> 15)
+        // Stir the bits, or similar IDs all land on the same tape.
+        value = (value ^ (value >> 16)) &* 0x85EB_CA6B
+        value = (value ^ (value >> 13)) &* 0xC2B2_AE35
+        return value ^ (value >> 16)
     }
 
     static func shell(_ show: Podcast) -> Shell {
