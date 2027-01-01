@@ -133,6 +133,14 @@ final class AdTests: XCTestCase {
         XCTAssertEqual(found.breaks(stated: 1250), [])
     }
 
+    func testShortSegmentsOfAShowAreKept() throws {
+        // A news show built from separate recordings, with no ads in it at all.
+        let found = try splices(ad(240) + ad(110) + ad(260) + ad(90) + ad(300))
+        XCTAssertEqual(found.breaks(stated: 1000), [])
+        // The same file, when the feed says the long pieces are all there is.
+        check(found.breaks(stated: 800), [(240, 350), (610, 700)])
+    }
+
     func testFileThatIsStillArriving() throws {
         var show = Encoder()
         let start = show.frames(200)

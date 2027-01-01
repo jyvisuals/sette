@@ -21,13 +21,13 @@ extension Splices {
             roles[n] = .show
         }
         guard let first = roles.firstIndex(of: .show), let last = roles.lastIndex(of: .show) else { return roles }
-        for n in first...last where roles[n] == .unsure { roles[n] = .ad }
 
         // A host that slices one recording to fit ads in leaves no other reason for a fresh piece.
         let sliced = pieces.contains { $0.cut && $0.maker == main }
-        func added(_ piece: Piece) -> Role {
-            piece.maker != main || (sliced && piece.length < 95) ? .ad : .unsure
+        func added(_ piece: Piece, upTo length: Double) -> Role {
+            piece.maker != main || (sliced && piece.length < length) ? .ad : .unsure
         }
+        for n in first...last where roles[n] == .unsure { roles[n] = added(pieces[n], upTo: 125) }
         if pieces[first].cut {
             // The show began before this, so one of the earlier pieces is its opening.
             let same = (0..<first).filter { pieces[$0].maker == pieces[first].maker }
@@ -36,17 +36,23 @@ extension Splices {
                 for n in 0..<first { roles[n] = n == opening ? .show : .ad }
             }
         } else {
-            for n in 0..<first { roles[n] = added(pieces[n]) }
+            for n in 0..<first { roles[n] = added(pieces[n], upTo: 95) }
         }
-        for n in pieces.indices.dropFirst(last + 1) where whole { roles[n] = added(pieces[n]) }
-        if whole && stated > 0 { settle(&roles, stated: stated) }
+        for n in pieces.indices.dropFirst(last + 1) { roles[n] = whole ? added(pieces[n], upTo: 95) : .unsure }
+
+        if whole && stated > 0 {
+            settle(&roles, stated: stated)
+        } else {
+            // Without a length to go by, a short piece in the middle of a show is most likely an ad.
+            for n in first...last where roles[n] == .unsure && pieces[n].length < 125 { roles[n] = .ad }
+        }
         return roles
     }
 
     /// Feeds mostly give the length of a show without its ads. Deal out the unsure pieces so that it adds up.
     private func settle(_ roles: inout [Role], stated: Double) {
         let open = pieces.indices.filter { roles[$0] == .unsure }
-        guard (1...8).contains(open.count) else { return }
+        guard (1...12).contains(open.count) else { return }
         let show = pieces.indices.filter { roles[$0] == .show }.reduce(0) { $0 + pieces[$1].length }
         if show > stated - 2 {
             // It’s all there already.
@@ -55,7 +61,7 @@ extension Splices {
         }
         for choice in 1..<(1 << open.count) {
             let kept = open.indices.filter { choice >> $0 & 1 == 1 }.map { open[$0] }
-            guard abs(show + kept.reduce(0) { $0 + pieces[$1].length } - stated) < 2 else { continue }
+            guard abs(show + kept.reduce(0) { $0 + pieces[$1].length } - stated) < 1.5 else { continue }
             for n in open { roles[n] = kept.contains(n) ? .show : .ad }
             return
         }
