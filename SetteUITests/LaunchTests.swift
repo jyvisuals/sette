@@ -141,6 +141,14 @@ import XCTest
         image("Show")
         app.navigationBars.buttons.firstMatch.tap()
         button("Shows").tap()
+        let layout = button("shows.layout")
+        let firstLayout = layout.label
+        image("Show library")
+        layout.tap()
+        XCTAssertNotEqual(layout.label, firstLayout)
+        XCTAssertTrue(button("shows.row").isHittable)
+        layout.tap()
+        XCTAssertEqual(layout.label, firstLayout)
         button("shows.row").tap()
         XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
         button("play.episode").tap()
@@ -225,6 +233,11 @@ import XCTest
         XCTAssertEqual(button("play.case").label, title)
         XCTAssertEqual(button("mini.toggle").label, "Pause")
         image("Returned case")
+        let key = button("mini.toggle")
+        key.tap()
+        XCTAssertTrue(key.wait(for: \.label, toEqual: "Play", timeout: 4))
+        key.tap()
+        XCTAssertTrue(key.wait(for: \.label, toEqual: "Pause", timeout: 4))
     }
 
     func testDiscoverPlaybackReturnsToTheSameRecommendation() {

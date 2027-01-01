@@ -36,7 +36,7 @@ final class PlaybackTests: XCTestCase {
     func testHorizontalCasesMeetTheMiniatureAtBothEnds() {
         let stage = CGRect(x: 0, y: 84, width: 390, height: 642)
         let size = CGSize(width: 600, height: 352)
-        for width: CGFloat in [42, 54, 62, 88, 98, 142] {
+        for width: CGFloat in [54, 62, 70, 88, 98, 142] {
             let frame = CGRect(x: 22, y: 230, width: width, height: width * CaseLid.aspect)
             let source = CasePickup(frame: frame, page: nil)
             for reverse in [false, true] {
@@ -83,7 +83,7 @@ final class PlaybackTests: XCTestCase {
 
     func testReturnChoosesCurrentVisibleRowOrMiniPlayer() {
         let viewport = CGRect(x: 0, y: 110, width: 390, height: 540)
-        let mini = CGRect(x: 20, y: 685, width: 42, height: 27)
+        let mini = CGRect(x: 20, y: 685, width: 70, height: 44.8)
         let row = CGRect(x: 18, y: 255, width: 84, height: 54)
         XCTAssertEqual(CaseTargets.destination(row: row, viewport: viewport, mini: mini), row)
         for frame: CGRect? in [nil, .zero, row.offsetBy(dx: 0, dy: -175), row.offsetBy(dx: 0, dy: 360)] {
@@ -258,6 +258,52 @@ final class PlaybackTests: XCTestCase {
                 XCTAssertGreaterThan(near.x, far.x)
             }
             XCTAssertNotEqual(TapeBox.shows(.front, at: angle), TapeBox.shows(.back, at: angle))
+        }
+    }
+
+    @MainActor func testCaseWindowReflectsTheEpisodeEvenWithoutRunningAClock() throws {
+        func picture(_ position: Double) throws -> Data {
+            let window = ReelsWindow(
+                scale: 0.25, progress: position, playing: false, speed: 1, duration: 900, staticPack: true)
+            let renderer = ImageRenderer(content: window)
+            renderer.scale = 2
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        let start = try picture(0)
+        let middle = try picture(0.5)
+        let end = try picture(1)
+        XCTAssertNotEqual(start, middle)
+        XCTAssertNotEqual(middle, end)
+        XCTAssertNotEqual(start, end)
+        XCTAssertEqual(try picture(0.5), middle)
+    }
+
+    func testCasePullIsBoundedAndRespectsReducedMotion() {
+        XCTAssertEqual(CasePull.amount(3, reduced: false), 0)
+        XCTAssertEqual(CasePull.amount(-240, reduced: true), 0)
+        let right = CasePull.amount(80, reduced: false)
+        XCTAssertGreaterThan(right, 0)
+        XCTAssertEqual(CasePull.amount(-80, reduced: false), -right)
+        XCTAssertGreaterThan(CasePull.amount(160, reduced: false), right)
+        XCTAssertLessThan(CasePull.amount(900, reduced: false), 1)
+    }
+
+    func testHapticsMeetTheSeatAndLatchInBothDirections() throws {
+        let source = CasePickup(frame: CGRect(x: 20, y: 120, width: 98, height: 62), page: nil)
+        for reverse in [false, true] {
+            let sequence = reverse ? CaseTransfer.returnCues : CaseTransfer.cues
+            XCTAssertTrue(zip(sequence, sequence.dropFirst()).allSatisfy { $0.time < $1.time })
+            let seat = try XCTUnwrap(sequence.first { $0.contact == .seat })
+            let latch = try XCTUnwrap(sequence.first { $0.contact == .latch })
+            let contact = CaseTransfer(pickup: source, elapsed: seat.time, width: 390, reversing: reverse)
+            let close = CaseTransfer(pickup: source, elapsed: latch.time, width: 390, reversing: reverse)
+            if reverse {
+                XCTAssertEqual(contact.out, 0, accuracy: 0.001)
+                XCTAssertEqual(close.lid, 0, accuracy: 0.001)
+            } else {
+                XCTAssertEqual(contact.motion.lift, 0, accuracy: 0.001)
+                XCTAssertEqual(close.motion.open, 0, accuracy: 0.001)
+            }
         }
     }
 

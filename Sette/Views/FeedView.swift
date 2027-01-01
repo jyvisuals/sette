@@ -5,12 +5,16 @@ struct FeedView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded: Set<SectionKind> = []
     @State private var oldQueue = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            let header =
+                typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5)) : AnyLayout(HStackLayout())
+            header {
                 Text("Feed").font(.title.weight(.heavy)).tracking(-0.8).accessibilityAddTraits(.isHeader)
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 if !model.shelf.isEmpty {
                     HStack(spacing: 1) {
                         mode("Episodes", shows: false)
@@ -30,8 +34,9 @@ struct FeedView: View {
         return Button {
             withAnimation(reduceMotion ? nil : Motion.change) { model.showsMode = shows }
         } label: {
-            Text(label).font(.subheadline.bold())
-                .padding(.horizontal, 13).frame(minHeight: 38)
+            Text(label).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.55)
+                .padding(.horizontal, 13)
+                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, minHeight: 38)
                 .foregroundStyle(selected ? Color.backgroundInk : .paper)
                 .background(selected ? Color.paper : .clear, in: RoundedRectangle(cornerRadius: 10))
                 .frame(minHeight: 40).contentShape(Rectangle().inset(by: -2))

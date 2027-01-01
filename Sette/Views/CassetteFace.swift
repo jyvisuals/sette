@@ -15,6 +15,8 @@ struct CassetteFace: View {
     var fill: Double?
     /// The masking tape with the title. It only reads when the cassette stands up.
     var stripOpacity = 1.0
+    var showsReels = true
+    var miniature: UIImage?
 
     var body: some View {
         GeometryReader { proxy in
@@ -43,13 +45,18 @@ struct CassetteFace: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18 * scale))
                 .offset(x: 32 * scale, y: 29 * scale)
                 Aperture()
-                ReelsWindow(
-                    scale: scale, progress: min(1, max(0, progress)), playing: playing, speed: speed,
-                    duration: duration > 0 ? duration : 1800
-                )
-                .frame(width: 478 * scale, height: 135 * scale)
-                .clipShape(Capsule())
-                .offset(x: 161 * scale, y: 180 * scale)
+                if let miniature, stripOpacity < 1 {
+                    Image(uiImage: miniature).resizable()
+                        .frame(width: 800 * scale, height: 505 * scale)
+                        .opacity(1 - stripOpacity)
+                }
+                if showsReels {
+                    ReelsWindow(
+                        scale: scale, progress: min(1, max(0, progress)), playing: playing, speed: speed,
+                        duration: duration > 0 ? duration : 1800
+                    )
+                    .offset(x: 161 * scale, y: 180 * scale)
+                }
                 // The tape stands on its end in the player. The strip reads across it.
                 if stripOpacity > 0 {
                     MaskingStrip(title: title, hand: hand, scale: scale)
@@ -253,12 +260,13 @@ struct ReelClock: Equatable {
     }
 }
 
-private struct ReelsWindow: View {
+struct ReelsWindow: View {
     let scale: CGFloat
     let progress: Double
     let playing: Bool
     let speed: Double
     let duration: Double
+    var staticPack = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var clock: ReelClock?
 
@@ -274,34 +282,43 @@ private struct ReelsWindow: View {
                 g.translateBy(x: 343, y: 0)
                 Self.drawRoll(g, fill: progress)
             }
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !spinning)) { frame in
-                let fraction = reel.shown(at: frame.date, speed: speed, duration: duration)
-                ZStack {
-                    ForEach([false, true], id: \.self) { right in
-                        Hub()
-                            .frame(width: 120 * scale, height: 120 * scale)
-                            .rotationEffect(.radians(reduced ? 0 : angle(right: right, fraction: fraction)))
-                            .offset(x: (right ? 171.5 : -171.5) * scale)
-                    }
+            if staticPack {
+                hubs(at: progress)
+            } else {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !spinning)) { frame in
+                    hubs(at: reel.shown(at: frame.date, speed: speed, duration: duration))
+                }
+                .onAppear { clock = ReelClock(fraction: progress, running: playing) }
+                .onChange(of: progress) {
+                    var next = clock ?? reel
+                    next.hear(progress, at: .now, speed: speed, duration: duration)
+                    clock = next
+                }
+                .onChange(of: playing) {
+                    var next = clock ?? reel
+                    next.run(playing, at: .now, speed: speed, duration: duration)
+                    clock = next
+                }
+                .onChange(of: speed) { old, _ in
+                    var next = clock ?? reel
+                    next.run(playing, at: .now, speed: old, duration: duration)
+                    clock = next
                 }
             }
-            .onAppear { clock = ReelClock(fraction: progress, running: playing) }
-            .onChange(of: progress) {
-                var next = clock ?? reel
-                next.hear(progress, at: .now, speed: speed, duration: duration)
-                clock = next
-            }
-            .onChange(of: playing) {
-                var next = clock ?? reel
-                next.run(playing, at: .now, speed: speed, duration: duration)
-                clock = next
-            }
-            .onChange(of: speed) { old, _ in
-                var next = clock ?? reel
-                next.run(playing, at: .now, speed: old, duration: duration)
-                clock = next
-            }
             RegisterMarks()
+        }
+        .frame(width: 478 * scale, height: 135 * scale)
+        .clipShape(Capsule())
+    }
+
+    private func hubs(at fraction: Double) -> some View {
+        ZStack {
+            ForEach([false, true], id: \.self) { right in
+                Hub()
+                    .frame(width: 120 * scale, height: 120 * scale)
+                    .rotationEffect(.radians(reduced ? 0 : angle(right: right, fraction: fraction)))
+                    .offset(x: (right ? 171.5 : -171.5) * scale)
+            }
         }
     }
 

@@ -5,6 +5,7 @@ struct PlaybackSettings: View {
     @Environment(\.dismiss) var dismiss
     @AppStorage(TapeTransition.key) private var transition = TapeTransition.classic
     @AppStorage(CaseTransfer.setting) private var openCase = true
+    @AppStorage(DeckFeel.setting) private var haptics = true
     @AppStorage(DeckSounds.setting) private var sounds = true
     private var deck: Deck { model.deck }
     var body: some View {
@@ -104,6 +105,10 @@ struct PlaybackSettings: View {
                         .tint(Color.tapeYellow)
                         .onChange(of: sounds) { DeckSounds.shared.play(.toggle) }
                         .accessibilityIdentifier("settings.sounds")
+                    Divider()
+                    Toggle(isOn: $haptics) { captions("Deck haptics", "Keys, swipes and cassette movement") }
+                        .tint(Color.tapeYellow)
+                        .accessibilityIdentifier("settings.haptics")
                     Button("Use this speed everywhere") {
                         model.useSpeedEverywhere()
                         dismiss()

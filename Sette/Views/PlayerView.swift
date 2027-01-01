@@ -64,13 +64,7 @@ struct PlayerView: View {
                     guard let cycle else { return }
                     do {
                         if cycle.source != nil {
-                            // Reference the same clock as the hinge, even on a cold presentation.
-                            for (time, cue) in CaseTransfer.cues {
-                                let delay = time - Date.now.timeIntervalSince(cycle.start)
-                                if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
-                                guard !Task.isCancelled else { return }
-                                if delay > -0.25 { DeckSounds.shared.play(cue) }
-                            }
+                            try await DeckFeel.perform(CaseTransfer.cues, from: cycle.start)
                         }
                         let left = cycle.duration - Date.now.timeIntervalSince(cycle.start)
                         if left > 0 { try await Task.sleep(for: .seconds(left)) }

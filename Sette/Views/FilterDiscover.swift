@@ -291,7 +291,7 @@ private struct PlayPick: View {
             guard interaction?.acceptsTap != false else { return }
             model.playFromShelf(pick.episode, show: pick.show, source: source)
         } label: {
-            HorizontalCase(show: pick.show, width: width)
+            HorizontalCase(show: pick.show, episode: pick.episode, width: width)
                 .caseSlot(for: pick.episode.id)
                 .background { TapeSource.Marker(source: source) }
                 .frame(minHeight: 44).contentShape(Rectangle())

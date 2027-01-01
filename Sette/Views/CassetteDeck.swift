@@ -72,14 +72,9 @@ struct CassetteDeck: View {
                 image: item.image, title: item.episode.displayTitle, tint: item.show.tint, progress: item.progress,
                 playing: playing && cycle == nil, speed: item.show.speed, duration: item.episode.duration,
                 showName: item.show.title, shell: shell, hand: TapeStyle.hand(item.show), fill: item.fill,
-                stripOpacity: pickup?.scene.reveal ?? 1
+                stripOpacity: pickup?.scene.reveal ?? 1, miniature: pickup?.scene.pickup.miniature
             )
             .frame(width: hinge.cassetteWidth, height: height)
-            .overlay {
-                if let scene = pickup?.scene, let miniature = scene.pickup.miniature, scene.reveal < 1 {
-                    Image(uiImage: miniature).resizable().opacity(1 - scene.reveal)
-                }
-            }
             .frame(height: min(height, bottom), alignment: .top)
             .clipped()
             .shadow(color: .black.opacity(0.7 * motion.open), radius: 6, x: 5)

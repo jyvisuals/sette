@@ -264,46 +264,10 @@ struct TapeRibbon: View {
 }
 
 /// One reel. `fill` is how much tape it holds, from empty to full.
-struct TapeReel: View {
-    var fill: Double
-    var playing: Bool
-    var size: CGFloat = 36
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
+enum TapeReel {
     nonisolated static func radius(fill: Double, hub: Double, full: Double) -> Double {
         let amount = min(1, max(0, fill))
         return (hub * hub + (full * full - hub * hub) * amount).squareRoot()
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !playing || reduced)) { time in
-            let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) * -90
-            Canvas { context, area in
-                let center = CGPoint(x: area.width / 2, y: area.height / 2)
-                let full = Double(area.width) / 2
-                let hub = full * 0.46
-                func disc(_ radius: Double) -> Path {
-                    Path(
-                        ellipseIn: CGRect(
-                            x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-                }
-                let tape = Self.radius(fill: fill, hub: hub, full: full)
-                context.fill(disc(tape), with: .color(Color(hex: "#8A5A3E")))
-                context.stroke(disc(max(hub, tape - 1)), with: .color(.white.opacity(0.14)), lineWidth: 1)
-                context.fill(disc(hub), with: .color(.cream))
-                context.fill(disc(hub * 0.68), with: .color(.backgroundInk))
-                context.translateBy(x: center.x, y: center.y)
-                context.rotate(by: .degrees(reduced ? 0 : turn))
-                for _ in 0..<6 {
-                    context.fill(
-                        Path(CGRect(x: -hub * 0.1, y: -hub * 0.74, width: hub * 0.2, height: hub * 0.3)),
-                        with: .color(.cream))
-                    context.rotate(by: .degrees(60))
-                }
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 

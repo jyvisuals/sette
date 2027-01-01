@@ -4,17 +4,30 @@ import UIKit
 /// A horizontal tape under the same clear hinged lid in the list and the player.
 /// Only the selected tape needs a live face. Scrolling uses the cached miniature.
 struct HorizontalCase: View {
+    @Environment(\.casePull) private var pull
     let show: Podcast
+    let episode: Episode
     let width: CGFloat
 
     var body: some View {
+        let height = width * CaseLid.aspect
+        let shape = RoundedRectangle(cornerRadius: width * 0.024)
+        // Divide the travel between the two pieces so the sleeve stays
+        // inside the row and the cassette never reaches the title.
+        let travel = pull * min(width * 0.23, 21)
+        let sleeve = min(8, max(-11, travel * 0.45))
         ZStack {
-            Color(hex: "#17161B")
-            SmallTape(show: show, width: width * CaseLid.tapeFraction)
+            shape.fill(Color(hex: "#17161B"))
+                .overlay { shape.strokeBorder(.white.opacity(0.28), lineWidth: 0.8) }
+                .offset(x: -sleeve)
+            SmallTape(show: show, episode: episode, width: width * CaseLid.tapeFraction)
+                .rotationEffect(.degrees(-2.1 * pull))
+                .offset(x: travel - sleeve, y: -abs(pull) * 2)
             Image(uiImage: CassetteJacket.lid).resizable()
+                .clipShape(shape)
+                .offset(x: -sleeve)
         }
-        .frame(width: width, height: width * CaseLid.aspect)
-        .clipShape(RoundedRectangle(cornerRadius: width * 0.024))
+        .frame(width: width, height: height)
         .shadow(color: .black.opacity(0.42), radius: 2, y: 2)
         .accessibilityHidden(true)
     }
@@ -72,13 +85,61 @@ private struct PreviousPage: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {}
 }
 
+/// Keep physical events on the hinge clock, including when a presentation
+/// starts late. A cancelled move must never buzz after the player has closed.
+enum DeckFeel {
+    static let setting = "deckHaptics"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: setting) as? Bool ?? true }
+
+    enum Contact { case release, seat, latch }
+    struct Cue {
+        let time: Double
+        var sound: DeckSounds.Cue?
+        var contact: Contact?
+    }
+
+    @MainActor static func perform(_ cues: [Cue], from start: Date) async throws {
+        for cue in cues {
+            let impact: UIImpactFeedbackGenerator?
+            if let contact = cue.contact, enabled {
+                impact = UIImpactFeedbackGenerator(style: contact == .seat ? .soft : .rigid)
+                impact?.prepare()
+            } else {
+                impact = nil
+            }
+            let delay = cue.time - Date.now.timeIntervalSince(start)
+            if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+            try Task.checkCancellation()
+            let late = Date.now.timeIntervalSince(start) - cue.time
+            guard late < 0.2, UIApplication.shared.applicationState == .active else { continue }
+            if let sound = cue.sound { DeckSounds.shared.play(sound) }
+            if let contact = cue.contact, late < 0.09, enabled {
+                impact?.impactOccurred(intensity: contact == .release ? 0.38 : (contact == .seat ? 0.62 : 0.78))
+            }
+        }
+    }
+}
+
 /// One continuous camera move. Times are in seconds so the plastic lid,
 /// the catch and the winding sound can be timed independently.
 struct CaseTransfer {
     static let setting = "openTapeCase"
     static let duration = 1.24
     static let returnDuration = 1.06
-    static let cues: [(Double, DeckSounds.Cue)] = [(0.045, .slide), (0.18, .insert)]
+    static let end = 2.36
+    static let seatTime = 2.1
+    static let latchTime = 2.345
+    static let cues: [DeckFeel.Cue] = [
+        .init(time: 0.045, sound: .slide, contact: .release),
+        .init(time: 0.18, sound: .insert),
+        .init(time: duration * seatTime / end, contact: .seat),
+        .init(time: duration * latchTime / end, contact: .latch),
+    ]
+    static let returnCues: [DeckFeel.Cue] = [
+        .init(time: returnDuration * (1 - 0.9 / end), contact: .seat),
+        .init(time: 0.78, sound: .slide),
+        .init(time: returnDuration * (1 - 0.065 / end), contact: .latch),
+    ]
     let pickup: CasePickup
     let elapsed: Double
     let width: CGFloat
@@ -90,7 +151,7 @@ struct CaseTransfer {
         // original keyframe times independent of the actual playback speed.
         let duration = reversing ? Self.returnDuration : Self.duration
         let progress = min(1, max(0, seconds / duration))
-        elapsed = 2.36 * (reversing ? 1 - progress : progress)
+        elapsed = Self.end * (reversing ? 1 - progress : progress)
     }
 
     var backdrop: Double { 1 - (1 - 0.94 * dim) * (1 - pan) }
@@ -116,8 +177,8 @@ struct CaseTransfer {
         // Keep pressure on the rails through the last few millimetres.
         // The latch takes over just as the cassette reaches the stop.
         let slide = TapeMotion.ramp(elapsed, 1.61, 2.065)
-        let seat = TapeMotion.ramp(elapsed, 1.95, 2.1)
-        let door = TapeMotion.ramp(elapsed, 2.045, 2.345)
+        let seat = TapeMotion.ramp(elapsed, 1.95, Self.seatTime)
+        let door = TapeMotion.ramp(elapsed, 2.045, Self.latchTime)
         return TapeMotion(open: 1 - door, lift: 0.595 * (1 - slide) + 0.06 * (1 - seat))
     }
 
@@ -392,7 +453,9 @@ struct CaseReturn: View {
             let origin = geo.frame(in: .global).origin
             let mini =
                 targets.mini.map { geo[$0] }
-                ?? CGRect(x: 19, y: geo.size.height - 106, width: 42, height: 42 * CaseLid.aspect)
+                ?? CGRect(
+                    x: 21, y: geo.size.height - 117, width: MiniPlayer.tapeWidth,
+                    height: MiniPlayer.tapeWidth * CaseLid.aspect)
             let destination = CaseTargets.destination(
                 row: targets.row.map { geo[$0] }, viewport: targets.viewport.map { geo[$0] } ?? .zero, mini: mini)
             PlayerView(
@@ -406,8 +469,7 @@ struct CaseReturn: View {
         }
         .task {
             do {
-                try await Task.sleep(for: .seconds(max(0, 0.78 - Date.now.timeIntervalSince(start))))
-                DeckSounds.shared.play(.slide)
+                try await DeckFeel.perform(CaseTransfer.returnCues, from: start)
                 try await Task.sleep(
                     for: .seconds(max(0, CaseTransfer.returnDuration - Date.now.timeIntervalSince(start))))
             } catch { return }
