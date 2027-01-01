@@ -73,7 +73,9 @@
 		DB921D35090F24013887A4A7 /* Refresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = B88BCF0A31A5281E27BAE3CB /* Refresh.swift */; };
 		DF66331BA46E172AF7E190CA /* ZIPFoundation-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4B9B9FB4E4F068097C04C096 /* ZIPFoundation-LICENSE.txt */; };
 		E00E7E22FE406880C8B41F74 /* FeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE785C7F12067649A5BCF51 /* FeedTests.swift */; };
+		E19853EC01A5DC8732150C25 /* CaseTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C972F406B346083909246229 /* CaseTransfer.swift */; };
 		E1068DE2B52F7A7A34B59A4B /* CassetteDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F0C4743B0776462E7C219F /* CassetteDeck.swift */; };
+		01E3A71262ACB67C5DCD57EB /* Changer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35DA4E50749881A507E2B4C1 /* Changer.swift */; };
 		E779CDA55B1186522EF1EF5E /* ListeningFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16AF8E68DDC3F5CB6EABCACD /* ListeningFilter.swift */; };
 		F38E2216C99734D43FDFE042 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1EA8096F15A7F522C01C8BC8 /* Assets.xcassets */; };
 		FA9C9846406253BB91360612 /* SimulatorFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3405F83AB5C127537E4D1011 /* SimulatorFixtures.swift */; };
@@ -138,7 +140,9 @@
 		3EBE10760971543FAA2287B6 /* PermanentMarker-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PermanentMarker-Regular.ttf"; sourceTree = "<group>"; };
 		894779BA478E7B6E054A91A2 /* CassettePrint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassettePrint.swift; sourceTree = "<group>"; };
 		922D7097D145CCDF61C2490E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C972F406B346083909246229 /* CaseTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaseTransfer.swift; sourceTree = "<group>"; };
 		92F0C4743B0776462E7C219F /* CassetteDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CassetteDeck.swift; sourceTree = "<group>"; };
+		35DA4E50749881A507E2B4C1 /* Changer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Changer.swift; sourceTree = "<group>"; };
 		93FDBF83E674D28761B5FB49 /* Directory.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Directory.json; sourceTree = "<group>"; };
 		158999CA82134B5D9128D36E /* deck-change.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-change.wav"; sourceTree = "<group>"; };
 		E3E28E1843D647F296E765B3 /* deck-eject.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-eject.wav"; sourceTree = "<group>"; };
@@ -210,7 +214,9 @@
 			isa = PBXGroup;
 			children = (
 				A38CF02E1BD7F533B4C0BAF9 /* AddShow.swift */,
+				C972F406B346083909246229 /* CaseTransfer.swift */,
 				92F0C4743B0776462E7C219F /* CassetteDeck.swift */,
+				35DA4E50749881A507E2B4C1 /* Changer.swift */,
 				D4AE9D609133BB0F92BE26BD /* CassetteFace.swift */,
 				894779BA478E7B6E054A91A2 /* CassettePrint.swift */,
 				13EB3137AA9E6A2386F4A6AB /* DeckHardware.swift */,
@@ -516,7 +522,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				586B7BECF5F9BD424B9BD54C /* AddShow.swift in Sources */,
+				E19853EC01A5DC8732150C25 /* CaseTransfer.swift in Sources */,
 				E1068DE2B52F7A7A34B59A4B /* CassetteDeck.swift in Sources */,
+				01E3A71262ACB67C5DCD57EB /* Changer.swift in Sources */,
 				BCC6778673DB331BF860FEA8 /* CassetteFace.swift in Sources */,
 				76D35B087DFA786E8A061941 /* CassettePrint.swift in Sources */,
 				FFCCFF5764DB6CB4E9FECC5D /* Database.swift in Sources */,

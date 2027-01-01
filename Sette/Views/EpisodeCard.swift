@@ -167,6 +167,7 @@ struct EpisodeCard: View {
     @Environment(Session.self) private var model
     @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var interaction = CardGesture()
+    @State private var source = TapeSource()
     let episode: Episode
     let show: Podcast
     var size: CardSize = .standard
@@ -276,17 +277,19 @@ struct EpisodeCard: View {
 
     private func playFromTap() {
         guard interaction.acceptsTap else { return }
-        model.choose(episode, show: show)
+        model.playFromShelf(episode, show: show, source: source)
     }
 
     private var tape: some View {
-        Button {
-            playFromTap()
-        } label: {
-            SmallTape(show: show, width: slim ? 62 : (full ? 142 : 98)).contentShape(Rectangle())
+        Button(action: playFromTap) {
+            HorizontalCase(show: show, width: slim ? 62 : (full ? 142 : 98))
+                .caseSlot(for: episode.id)
+                .background { TapeSource.Marker(source: source) }
+                .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHidden(true)
+        .accessibilityLabel("Play \(episode.displayTitle)")
+        .accessibilityIdentifier("play.case")
     }
 
     private var name: some View {

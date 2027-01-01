@@ -3,6 +3,8 @@ import SwiftUI
 struct PlaybackSettings: View {
     @Environment(Session.self) var model
     @Environment(\.dismiss) var dismiss
+    @AppStorage(TapeTransition.key) private var transition = TapeTransition.classic
+    @AppStorage(CaseTransfer.setting) private var openCase = true
     @AppStorage(DeckSounds.setting) private var sounds = true
     private var deck: Deck { model.deck }
     var body: some View {
@@ -80,6 +82,23 @@ struct PlaybackSettings: View {
                     }
                     .tint(Color.tapeYellow)
                     .accessibilityIdentifier("settings.ads")
+                    Divider()
+                    HStack {
+                        captions("Tape motion", "When changing tapes")
+                        Spacer()
+                        Picker("Tape motion", selection: $transition) {
+                            ForEach(TapeTransition.allCases, id: \.self) { motion in
+                                Text(motion.rawValue).tag(motion)
+                            }
+                        }
+                        .tint(Color.cream)
+                        .labelsHidden().pickerStyle(.menu)
+                        .accessibilityIdentifier("settings.motion")
+                    }
+                    Divider()
+                    Toggle(isOn: $openCase) { captions("Open case", "When loading and ejecting a tape") }
+                        .tint(Color.tapeYellow)
+                        .accessibilityIdentifier("settings.case")
                     Divider()
                     Toggle(isOn: $sounds) { captions("Deck sounds", "Clicks and clunks from the player") }
                         .tint(Color.tapeYellow)

@@ -186,6 +186,7 @@ import XCTest
         app.navigationBars.buttons.firstMatch.tap()
         // A tap while the page is still sliding away gets lost.
         XCTAssertTrue(app.textFields["Find an episode"].wait(for: \.exists, toEqual: false, timeout: 8))
+        XCTAssertEqual(button("player.notes").label, "Turn the tape back over")
         button("player.notes").tap()
         XCTAssertTrue(notes.wait(for: \.exists, toEqual: false, timeout: 8))
         XCTAssertTrue(button("player.tape").exists)
@@ -198,12 +199,71 @@ import XCTest
         XCTAssertEqual(button("player.time").label, paused)
     }
 
+    func testFeedPlaybackAndMotionControls() {
+        launch("-openTapeCase", "YES")
+        let cover = button("play.case")
+        XCTAssertGreaterThan(cover.frame.width, cover.frame.height)
+        let title = cover.label
+        cover.tap()
+        XCTAssertTrue(button("player.tape").label.contains(String(title.dropFirst("Play ".count))))
+        XCTAssertTrue(button("player.notes").exists)
+        button("transport.Playback settings").tap()
+        let menu = app.descendants(matching: .any).matching(identifier: "settings.motion").firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.switches["settings.case"].exists)
+        XCTAssertTrue(app.switches["settings.ads"].exists)
+        image("Motion controls")
+        menu.tap()
+        for name in ["Tape drawer", "Flip changer", "Original"] {
+            XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 3))
+        }
+        button("Twin decks").tap()
+        button("Done").tap()
+        XCTAssertTrue(button("player.tape").exists)
+        button("transport.Eject to Feed").tap()
+        XCTAssertTrue(button("Episodes").isSelected)
+        XCTAssertEqual(button("play.case").label, title)
+        XCTAssertEqual(button("mini.toggle").label, "Pause")
+        image("Returned case")
+    }
+
+    func testDiscoverPlaybackReturnsToTheSameRecommendation() {
+        launch("-show-discover", "-openTapeCase", "YES")
+        let choice = button("discover.play")
+        let title = choice.label
+        choice.tap()
+        let tape = button("player.tape")
+        let first = tape.label
+        XCTAssertTrue(first.contains("The disappearing dunes"))
+        XCTAssertTrue(button("player.notes").exists)
+        tape.swipeLeft()
+        XCTAssertTrue(tape.wait(for: \.label, toEqual: "Sounding Lines, A night aboard the last lightship", timeout: 4))
+        XCTAssertTrue(button("player.notes").exists)
+        tape.swipeRight()
+        XCTAssertTrue(tape.wait(for: \.label, toEqual: first, timeout: 4))
+        button("transport.Eject to Feed").tap()
+        // UIKit exposes the tab bar before the player has finished sliding off it.
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        XCTAssertTrue(button("Episodes").isSelected)
+        let discover = button("tab.Discover")
+        XCTAssertTrue(discover.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        discover.tap()
+        XCTAssertEqual(button("discover.play").label, title)
+        XCTAssertTrue(button("Try it").exists)
+    }
+
     func testFiltersAndDiscover() {
         launch("-show-filter")
         button("Any").tap()
         image("Filter")
-        button("play.episode").tap()
+        button("play.case").tap()
+        let tape = button("player.tape")
+        XCTAssertTrue(tape.label.contains("The Fifth Window"))
+        // The notes control appears after the tape seats. Wait for that state,
+        // since the keys enter the accessibility tree partway through the pan.
+        XCTAssertTrue(button("player.notes").wait(for: \.isHittable, toEqual: true, timeout: 5))
         button("transport.Eject to Feed").tap()
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
         XCTAssertTrue(button("Episodes").isSelected)
         XCTAssertEqual(button("mini.toggle").label, "Pause")
         button("tab.Discover").tap()

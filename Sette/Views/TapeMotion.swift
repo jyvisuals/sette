@@ -19,6 +19,10 @@ struct TapeMotion {
         }
     }
 
+    static func ramp(_ value: Double, _ start: Double, _ end: Double) -> Double {
+        ease((value - start) / (end - start))
+    }
+
     private static func ease(_ phase: Double) -> Double {
         let t = min(1, max(0, phase))
         return t * t * (3 - 2 * t)
@@ -39,11 +43,14 @@ struct TapeMotion {
             let release = 0.17 * ease((t - 0.16) / 0.25) - 0.017 * ease(t / 0.09)
             return Self(open: door, lift: release + (clear - 0.153) * travel((t - 0.42) / 0.53))
         }
+        if t >= 1 { return Self() }  // A closed door has no exposed edge.
         if change == .insert {
             // The second half of a swap, at the same pace.
             return frame(.swap, at: 0.44 + 0.56 * max(0, (t - 0.32) / 0.68))
         }
-        let door = ease(t / 0.20) * (1 - ease((t - 0.83) / 0.16))
+        // The spring frees the lid first. It meets the stop before the shell
+        // starts travelling. A short last stroke locks the catch.
+        let door = ease(t / 0.195) * (1 - 0.945 * ramp(t, 0.845, 0.966) - 0.055 * ramp(t, 0.975, 1))
         if t < 0.44 {
             let pop = 0.25 * ease((t - 0.08) / 0.125)
             return Self(open: door, lift: pop + (clear - 0.25) * travel((t - 0.22) / 0.215), outgoing: true)
@@ -51,7 +58,7 @@ struct TapeMotion {
         // The lower edge finds the slot. Friction checks the drop before the final push.
         let drop = (clear - 0.265) * travel((0.675 - t) / 0.22)
         let catchPoint = 0.02 * ease((t - 0.675) / 0.045)
-        let push = 0.245 * ease((t - 0.72) / 0.13)
+        let push = 0.245 * ease((t - 0.722) / 0.114)
         return Self(open: door, lift: max(0, 0.265 + drop - catchPoint - push))
     }
 }
@@ -70,8 +77,14 @@ struct TapeHinge {
 
     enum Plane { case window, face, spine }
 
-    func projection(_ plane: Plane) -> ProjectionTransform {
+    struct Pickup {
+        let scene: CaseTransfer
+        let pose: CasePlacement
+    }
+
+    func projection(_ plane: Plane, pickup: Pickup? = nil) -> ProjectionTransform {
         let center = size.width / 2
+        let focalLength = max(1, size.width * 12)
         let hinge = size.height
         let x = plane == .window ? center : cassetteWidth / 2
         let y = plane == .window ? -hinge : top - hinge
@@ -79,11 +92,36 @@ struct TapeHinge {
         if plane == .spine {
             transform = CATransform3DConcat(transform, CATransform3DMakeRotation(.pi / 2, 1, 0, 0))
         }
-        transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(0, y, 0))
-        transform = CATransform3DConcat(transform, CATransform3DMakeRotation(-angle, 1, 0, 0))
+        if let pickup, plane != .window && pickup.scene.join < 1 {
+            let scene = pickup.scene
+            let pose = pickup.pose
+            let half = cassetteWidth * 505 / 1600
+            let join = scene.join
+            let roll = scene.roll
+            let pitch = scene.pitch
+            let zoom = pose.width * CaseLid.tapeFraction / cassetteWidth
+            let k = zoom + (1 - zoom) * scene.approach
+            // Start lying flat in the selected jacket. Align the centre and
+            // normal of BOTH shell planes with the open door before sliding.
+            transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(0, -half, 0))
+            transform = CATransform3DConcat(transform, CATransform3DMakeScale(k, k, k))
+            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(-angle * pitch, 1, 0, 0))
+            let turn = (pose.turn - 90) * (1 - roll) * .pi / 180
+            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(turn, 0, 0, 1))
+            let dx = pose.freeY * (1 - join)
+            let dz = -(y + half) * sin(angle) * join
+            // Aim for the slot at rest. Cancel the moving deck's offset at
+            // this depth so its pan never pulls the loose shell sideways.
+            let pan = scene.recorderX * (1 - dz / focalLength)
+            let dy = (-pose.freeX - hinge / 2) * (1 - join) + (y + half) * cos(angle) * join + pan
+            transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(dx, dy, dz))
+        } else {
+            transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(0, y, 0))
+            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(-angle, 1, 0, 0))
+        }
         // A long focal length keeps the case steady as the hinge opens.
         var perspective = CATransform3DIdentity
-        perspective.m34 = -1 / max(1, size.width * 12)
+        perspective.m34 = -1 / focalLength
         transform = CATransform3DConcat(transform, perspective)
         transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(center, hinge, 0))
         return ProjectionTransform(transform)

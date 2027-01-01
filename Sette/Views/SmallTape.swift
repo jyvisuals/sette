@@ -12,7 +12,11 @@ struct SmallTape: View {
 
     private var fill: Double? { model?.coverFill(show) }
     private var key: String {
-        [show.title, show.artwork, show.tint.description, fill.map { "\($0)" } ?? "", "\(Int(width * scale))"]
+        Self.key(show, fill: fill, pixels: width * scale)
+    }
+
+    static func key(_ show: Podcast, fill: Double?, pixels: CGFloat) -> String {
+        [show.title, show.artwork, show.tint.description, fill.map { "\($0)" } ?? "", "\(Int(pixels))"]
             .joined(separator: "|")
     }
 
@@ -85,7 +89,7 @@ struct SmallTape: View {
         guard !Task.isCancelled else { return nil }
         let face = CassetteFace(
             image: cover, title: "", tint: show.tint, progress: 0.35, playing: false, speed: 1, showName: show.title,
-            shell: TapeStyle.shell(show), fill: fill, strip: false)
+            shell: TapeStyle.shell(show), fill: fill, stripOpacity: 0)
         let renderer = ImageRenderer(content: face.frame(width: 400, height: 252.5))
         renderer.scale = pixels / 400
         guard let image = renderer.uiImage else { return nil }

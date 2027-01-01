@@ -74,7 +74,8 @@ struct MechanicalKeys: View {
         .buttonStyle(
             KeyStyle(
                 size: CGSize(width: width, height: height - 4),
-                latched: center && model.deck.playing && !changing))
+                latched: center && model.deck.playing && !changing)
+        )
         .accessibilityLabel(title)
         .accessibilityIdentifier(center ? "transport.play" : "transport." + title)
     }
@@ -186,7 +187,21 @@ struct MiniPlayer: View {
                     model.playerVisible = true
                 } label: {
                     HStack(spacing: 9) {
-                        TapeReel(fill: 1 - episode.fraction, playing: deck.playing && !deck.waiting)
+                        ZStack {
+                            if model.stowedID == episode.id {
+                                HorizontalCase(show: show, width: 42)
+                                    .opacity(model.returning == nil ? 1 : 0)
+                            } else {
+                                TapeReel(fill: 1 - episode.fraction, playing: deck.playing && !deck.waiting)
+                            }
+                        }
+                        .frame(width: 36, height: 36)
+                        .background {
+                            Color.clear.frame(width: 42, height: 42 * CaseLid.aspect)
+                                .anchorPreference(key: CaseTargets.self, value: .bounds) { bounds in
+                                    model.returning == nil ? .init() : .init(mini: bounds)
+                                }
+                        }
                         VStack(alignment: .leading, spacing: 7) {
                             Text(episode.displayTitle).font(.subheadline.bold()).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)

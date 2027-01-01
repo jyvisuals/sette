@@ -17,9 +17,11 @@ The checked-in project is ready to use. If you change targets or add source file
 
 ## Listen
 
-Tap a tape or a title to play it. Tap the podcast’s name to open the show. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
+In Feed or Filter, tap the horizontal case or episode title to play it. Tap the show name to open the show. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
 
 The player is a shoebox tape recorder. The cassette stands on its end, so drag down to wind ahead or up to rewind. A quick flick down skips 30 seconds ahead, and up goes back 15. Swipe left for the next tape or right for the previous one. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject returns to Feed with playback and the queue intact.
+
+In **Playback**, **Tape motion** changes how the next cassette arrives. Choose **Twin decks** for a pan in the direction of your swipe, **Tape drawer** for a sliding tray, **Flip changer** for a half turn, or **Original** for the hinged door. **Open case** controls both loading and ejecting. Eject returns the cassette to its current spot in Feed. If the episode isn’t visible, the case closes in the mini-player without scrolling or adding a recommendation. Reduce Motion skips these transitions.
 
 The arrow below the tape turns it over. The show notes are written on the back. Tap the show’s name there to open it, or a time in the notes to jump to it. Tap the arrow again to turn the tape back.
 
@@ -29,7 +31,7 @@ The controls click and clunk when you use them by hand. Turn **Deck sounds** off
 
 Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
 
-Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. **Try it** saves one episode without following the show. **Skip** dismisses it.
+Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. Tap the play icon on a cover to listen while leaving the recommendation in place. **Try it** saves one episode without following the show. **Skip** dismisses it.
 
 ## Optional private conversion
 

@@ -196,10 +196,12 @@ actor Artwork {
         memory.object(forKey: key(url, pixels) as NSString)
     }
 
-    func thumbnail(_ url: URL, pixels: Int) async -> UIImage? {
+    func thumbnail(_ url: URL, pixels: Int, localOnly: Bool = false) async -> UIImage? {
         if let image = Self.cached(url, pixels: pixels) { return image }
         let key = Self.key(url, pixels)
-        if let task = loading[key] { return await task.value }
+        // A disk lookup must neither wait for nor suppress a normal network load.
+        let request = localOnly ? "disk " + key : key
+        if let task = loading[request] { return await task.value }
         let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let file = folder.appendingPathComponent(name).appendingPathExtension("jpg")
         let folder = folder
@@ -207,7 +209,7 @@ actor Artwork {
             if let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
                 return image.preparingForDisplay() ?? image
             }
-            guard let (data, _) = try? await PodcastNetwork.session.data(from: url), data.count < 16_777_216,
+            guard !localOnly, let (data, _) = try? await PodcastNetwork.session.data(from: url), data.count < 16_777_216,
                 let source = CGImageSourceCreateWithData(data as CFData, nil)
             else { return nil }
             let options: [CFString: Any] = [
@@ -221,9 +223,9 @@ actor Artwork {
             try? image.jpegData(compressionQuality: 0.86)?.write(to: file, options: .atomic)
             return image
         }
-        loading[key] = task
+        loading[request] = task
         let image = await task.value
-        loading[key] = nil
+        loading[request] = nil
         if let image { Self.memory.setObject(image, forKey: key as NSString, cost: pixels * pixels * 4) }
         return image
     }
