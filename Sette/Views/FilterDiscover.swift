@@ -184,7 +184,7 @@ private struct MixRow: View {
     var body: some View {
         SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
             HStack(alignment: .center, spacing: 11) {
-                Cover(show: pick.show, size: 42, art: true).frame(maxHeight: .infinity, alignment: .top)
+                Cover(show: pick.show, size: 54, art: true).frame(maxHeight: .infinity, alignment: .top)
                 Button(action: open) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(pick.show.title).font(.handwritten(22, .title3))
@@ -250,7 +250,7 @@ struct PickCard: View {
                     if pick.show.deep { pick.show.tint.frame(width: 12) }
                 }
             }
-            .overlay(alignment: .leading) { Cover(show: pick.show, size: 42, art: true).frame(width: 58) }
+            .overlay(alignment: .leading) { Cover(show: pick.show, size: 50, art: true).frame(width: 58) }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay {
                 RoundedRectangle(cornerRadius: 6).strokeBorder(
@@ -282,7 +282,7 @@ struct PreviewView: View {
             if let pick = model.picks.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack {
-                        Cover(show: pick.show, size: 58, art: true)
+                        Cover(show: pick.show, size: 88, art: true)
                         VStack(alignment: .leading) {
                             Text(pick.show.title).font(.title3.bold())
                             Text(pick.show.author).foregroundStyle(Color.quieter)

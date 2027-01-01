@@ -33,7 +33,7 @@ struct AddShowView: View {
                                     Cover(
                                         show: Podcast(
                                             id: String(result.id), title: result.collectionName,
-                                            artwork: result.artworkUrl100 ?? ""), size: 45, art: true)
+                                            artwork: result.artworkUrl100 ?? ""), size: 56, art: true)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(result.collectionName).font(.headline)
                                         Text(result.artistName).font(.subheadline).foregroundStyle(Color.quieter)

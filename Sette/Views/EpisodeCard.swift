@@ -209,7 +209,7 @@ struct EpisodeCard: View {
                 .frame(maxWidth: .infinity, minHeight: slim ? 48 : (full ? 128 : 76), alignment: .leading)
                 .background { backdrop }
                 .overlay(alignment: .leading) {
-                    if !bare && joint != .last { cover(full ? 72 : (slim ? 30 : 42)) }
+                    if !bare && joint != .last { cover(full ? 84 : (slim ? 46 : 50)) }
                 }
                 .overlay(alignment: .top) {
                     if joint != .last { Color.white.opacity(0.1).frame(height: 1).allowsHitTesting(false) }

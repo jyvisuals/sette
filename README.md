@@ -19,7 +19,9 @@ The checked-in project is ready to use. If you change targets or add source file
 
 Tap the artwork or show name to open a show. Tap an episode to play it. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
 
-The color on the player recedes as the episode plays. Drag down to seek ahead, up to rewind, or tap time remaining for the scrubber. The wide chevron reveals scrollable show notes. Eject returns to Feed with playback and the queue intact.
+The color on the player recedes as the episode plays. Swipe down on the cassette for the next tape or up for the previous one. Flick left to rewind 15 seconds or right to advance 30 seconds. Drag slowly to scrub, or tap the minute counter for the slider. The wide chevron reveals scrollable show notes. Eject returns to Feed with playback and the queue intact.
+
+Tap the cassette to fill the screen sideways, even with portrait lock enabled. In this view, swipe right for the next tape or left for the previous one. Flick up to advance or down to rewind. Tap again to return. Switching tapes preserves pause and follows the Feed order from when you opened the player.
 
 Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. **Try it** saves one episode without following the show. **Skip** dismisses it.
 

@@ -6,6 +6,63 @@ import XCTest
 @testable import Sette
 
 final class PlaybackTests: XCTestCase {
+    func testDoorReleasesBeforeLiftAndLatchesAfterSeating() {
+        let released = TapeMotion.frame(.swap, at: 0.22, landscape: false)
+        XCTAssertEqual(released.open, 1)
+        XCTAssertEqual(released.lift, 0.25, accuracy: 0.001)
+        XCTAssertTrue(released.outgoing)
+        let empty = TapeMotion.frame(.swap, at: 0.45, landscape: false)
+        XCTAssertFalse(empty.outgoing)
+        XCTAssertGreaterThan(empty.lift, 1.4)
+        let caught = TapeMotion.frame(.swap, at: 0.70, landscape: false)
+        XCTAssertEqual(caught.open, 1)
+        XCTAssertEqual(caught.lift, 0.25, accuracy: 0.02)
+        let closed = TapeMotion.frame(.swap, at: 1, landscape: false)
+        XCTAssertEqual(closed.open, 0)
+        XCTAssertEqual(closed.lift, 0, accuracy: 0.001)
+        XCTAssertGreaterThan(TapeMotion.frame(.eject, at: 1, landscape: false).lift, 1.4)
+    }
+
+    func testTopSurfaceStaysAttachedAndVisibleInBothOrientations() {
+        for wide in [false, true] {
+            let cleared = TapeHinge(
+                size: CGSize(width: 900, height: 528),
+                motion: .frame(.swap, at: 0.45, landscape: wide), landscape: wide)
+            let tail = CGPoint(x: 0, y: 505 * 0.987).applying(cleared.projection(.face))
+            XCTAssertLessThan(tail.y, wide ? -50 : -900)
+            for t in [0.22, 0.70] {
+                let hinge = TapeHinge(
+                    size: CGSize(width: 900, height: 528),
+                    motion: .frame(.swap, at: t, landscape: wide), landscape: wide)
+                for x in [0, hinge.cassetteWidth] {
+                    let edge = CGPoint(x: x, y: 0).applying(hinge.projection(.face))
+                    let rim = CGPoint(x: x, y: hinge.spineDepth).applying(hinge.projection(.spine))
+                    let back = CGPoint(x: x, y: 0).applying(hinge.projection(.spine))
+                    XCTAssertEqual(edge.x, rim.x, accuracy: 0.01)
+                    XCTAssertEqual(edge.y, rim.y, accuracy: 0.01)
+                    XCTAssertGreaterThan(rim.y - back.y, 40)
+                    if wide { XCTAssertGreaterThan(back.y, 0) }
+                }
+            }
+        }
+    }
+
+    func testTapeAxesAndSeekClamps() {
+        let up = CGSize(width: 0, height: -60)
+        let right = CGSize(width: 60, height: 0)
+        XCTAssertEqual(TapeStroke.relative(right, turn: 1), up)
+        XCTAssertEqual(TapeStroke.relative(up, turn: -1), right)
+        let seek = TapeStroke(delta: up, landscape: true, start: 0, position: 40)
+        XCTAssertEqual(seek.axis, .seek)
+        XCTAssertEqual(seek.distance(up, landscape: true), 60)
+        XCTAssertEqual(seek.seek(distance: 60, span: 350, duration: 100, end: 0.15), 70)
+        XCTAssertEqual(seek.seek(distance: -60, span: 350, duration: 100, end: 0.12), 25)
+        XCTAssertEqual(seek.seek(distance: 360, span: 350, duration: 100, end: 0.4), 100)
+        XCTAssertEqual(seek.seek(distance: -240, span: 350, duration: 100, end: 0.4), 0)
+        XCTAssertEqual(TapeStroke(delta: up, landscape: false, start: 0, position: 40).axis, .change)
+        XCTAssertEqual(TapeStroke(delta: right, landscape: true, start: 0, position: 40).axis, .change)
+    }
+
     @MainActor func testLocalPlaybackSeekSpeedPauseAndResume() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: url) }

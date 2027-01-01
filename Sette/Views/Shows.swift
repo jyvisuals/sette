@@ -180,7 +180,7 @@ private struct ShowRow: View {
                 model.navigate(.show(show.id))
             } label: {
                 HStack(spacing: 11) {
-                    Cover(show: show, size: 34, art: true)
+                    Cover(show: show, size: 54, art: true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(show.title).font(show.lettering(.headline, show.deep ? .heavy : .bold))
                             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
@@ -240,7 +240,7 @@ private struct ReorderView: View {
             List {
                 ForEach(shows) { show in
                     HStack {
-                        Cover(show: show, size: 30, art: true)
+                        Cover(show: show, size: 46, art: true)
                         Text(show.title).lineLimit(1)
                         if show.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                     }
@@ -276,7 +276,7 @@ struct ShowView: View {
             LazyVStack(alignment: .leading, spacing: 3) {
                 if let show {
                     HStack(alignment: .center, spacing: 14) {
-                        Cover(show: show, size: 62, art: true)
+                        Cover(show: show, size: 96, art: true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(show.title).font(show.lettering(.title2, .heavy)).accessibilityAddTraits(.isHeader)
                             Text(show.author).font(.subheadline).foregroundStyle(Color.quieter).lineLimit(3)

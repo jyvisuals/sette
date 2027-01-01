@@ -157,7 +157,7 @@ struct Cover: View {
     @State private var bitmap: UIImage?
 
     /// Rows are small. The lock screen needs the large one.
-    private var pixels: Int { size > 50 || onImage != nil ? 512 : 160 }
+    private var pixels: Int { size >= 70 || onImage != nil ? 512 : 160 }
     private var ready: UIImage? {
         if let bitmap { return bitmap }
         guard art, let url = URL.podcast(show.artwork) else { return nil }
@@ -165,29 +165,17 @@ struct Cover: View {
     }
 
     var body: some View {
-        ZStack {
-            show.tile
-            Text(show.shortName)
-                .font(.system(size: size * 0.36, weight: .heavy))
-                .foregroundStyle(show.monogram)
-            if let ready { Image(uiImage: ready).resizable().scaledToFill() }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
-                .strokeBorder(Color.white.opacity(art ? 0.15 : 0.035), lineWidth: 0.8)
-        }
-        .accessibilityHidden(true)
-        .task(id: show.artwork) {
-            bitmap = nil
-            guard art, let url = URL.podcast(show.artwork),
-                let image = await Artwork.shared.thumbnail(url, pixels: pixels), !Task.isCancelled
-            else { return }
-            bitmap = image
-            onImage?(image)
-            if show.coverColor.isEmpty { model?.learnColor(show.id, from: image) }
-        }
+        CassetteJacket(image: ready, show: show, width: size)
+            .accessibilityHidden(true)
+            .task(id: show.artwork) {
+                bitmap = nil
+                guard art, let url = URL.podcast(show.artwork),
+                    let image = await Artwork.shared.thumbnail(url, pixels: pixels), !Task.isCancelled
+                else { return }
+                bitmap = image
+                onImage?(image)
+                if show.coverColor.isEmpty { model?.learnColor(show.id, from: image) }
+            }
     }
 }
 

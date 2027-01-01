@@ -200,11 +200,17 @@ final class Session {
         playerVisible = false
     }
 
-    func choose(_ item: Episode, show: Podcast, open: Bool = true) {
+    /// Consume the old shell once, even when a new episode is selected from a show page.
+    @ObservationIgnored var outgoingTape: (Episode, Podcast)?
+
+    func choose(_ item: Episode, show: Podcast, open: Bool = true, autoplay: Bool = true) {
         let current = shelf.episodes[item.id] ?? item
         if deck.episode?.id != item.id {
+            if let old = deck.episode, let previous = deck.show {
+                outgoingTape = (old, previous)
+            }
             let source = localAudio ?? downloads.url(for: current)
-            deck.load(current, show: shelf.shows[show.id] ?? show, source: source)
+            deck.load(current, show: shelf.shows[show.id] ?? show, source: source, autoplay: autoplay)
         }
         if open {
             playerPath = []

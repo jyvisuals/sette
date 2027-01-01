@@ -5,6 +5,8 @@ struct MechanicalKeys: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let safeArea: CGFloat
     var settings: () -> Void
+    var eject: () -> Void
+    var changing = false
     @State private var rewind = 0.0
     @State private var forward = 0.0
     @State private var clicks = 0
@@ -35,7 +37,7 @@ struct MechanicalKeys: View {
                 } icon: {
                     SkipMark(ahead: true, rotation: forward)
                 }
-                key("Eject to Feed", width: width, action: model.eject) {
+                key("Eject to Feed", width: width, action: eject) {
                     Image(systemName: "eject.fill").font(.system(size: 18, weight: .bold))
                 }
                 .accessibilityHint("Keeps the current episode and playback state.")
@@ -55,7 +57,7 @@ struct MechanicalKeys: View {
         } label: {
             icon().frame(width: width, height: 50)
         }
-        .buttonStyle(KeyStyle(center: center, latched: center && model.deck.playing, extra: max(0, safeArea - 5)))
+        .buttonStyle(KeyStyle(center: center, latched: center && model.deck.playing && !changing, extra: max(0, safeArea - 5)))
         .accessibilityLabel(title)
         .accessibilityIdentifier(center ? "transport.play" : "transport." + title)
     }

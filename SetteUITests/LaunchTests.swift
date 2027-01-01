@@ -89,6 +89,31 @@ import XCTest
         XCTAssertTrue(app.staticTexts["After the Storm"].waitForExistence(timeout: 3))
     }
 
+    func testChangingTapesAndSeekingInBothOrientations() throws {
+        launch("-show-player")
+        button("transport.play").tap()
+        let tape = button("player.tape")
+        let first = tape.label
+        let initialTime = tape.value as? String
+        tape.swipeDown()
+        XCTAssertTrue(
+            tape.wait(for: \.label, toEqual: "Common Ground, What happens after the tide goes out?", timeout: 4))
+        XCTAssertEqual(button("transport.play").label, "Play")
+        tape.tap()
+        let wide = button("player.landscape")
+        image("Landscape")
+        // In portrait coordinates the sideways player has its top edge on the right.
+        wide.swipeUp()
+        XCTAssertTrue(wide.wait(for: \.label, toEqual: first, timeout: 4))
+        XCTAssertEqual(wide.value as? String, initialTime)
+        let beforeSeek = wide.value as? String
+        drag(wide, from: 0.40, to: 0.73)
+        XCTAssertNotEqual(wide.value as? String, beforeSeek)
+        wide.tap()
+        XCTAssertEqual(button("player.tape").label, first)
+        XCTAssertEqual(button("transport.play").label, "Play")
+    }
+
     func testBackgroundPlayback() async throws {
         launch("-show-player")
         button("player.time").tap()
