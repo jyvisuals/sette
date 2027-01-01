@@ -17,11 +17,13 @@ The checked-in project is ready to use. If you change targets or add source file
 
 ## Listen
 
-Tap the artwork or show name to open a show. Tap an episode to play it. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
+Tap a tape or a title to play it. Tap the podcast’s name to open the show. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
 
 The player is a shoebox tape recorder. The cassette stands on its end, so drag down to wind ahead or up to rewind. A quick flick down skips 30 seconds ahead, and up goes back 15. Swipe left for the next tape or right for the previous one. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject returns to Feed with playback and the queue intact.
 
 The arrow below the tape turns it over. The show notes are written on the back. Tap the show’s name there to open it, or a time in the notes to jump to it. Tap the arrow again to turn the tape back.
+
+Sette skips ads that a podcast’s host splices into the file. It finds the joins on the phone, in a temporary copy made while the episode plays. The window over the speaker says how much was skipped; tap it to go back and hear it. Ads that are recorded as part of the show still play. Turn **Skip ads** off in playback settings. It’s always off in Low Data Mode.
 
 The controls click and clunk when you use them by hand. Turn **Deck sounds** off in playback settings. The recordings are CC0; each one’s source is in [Sources.csv](Sette/Sounds/Sources.csv).
 

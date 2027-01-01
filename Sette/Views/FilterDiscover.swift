@@ -219,41 +219,46 @@ private struct MixRow: View {
     }
 }
 
-/// The feed’s one new pick: a tape like the others, with a dashed outline and its reason.
+/// The feed’s one new pick: a tape like the others, with a dashed outline.
 struct PickCard: View {
     @State private var interaction = CardGesture()
     @Environment(Session.self) var model
+    @Environment(\.dynamicTypeSize) private var dynamicType
     let pick: Pick
+
+    private var taped: Bool { !dynamicType.isAccessibilitySize }
+    private func open() { if interaction.acceptsTap { model.navigate(.preview(pick.id)) } }
+
     var body: some View {
         SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
-            VStack(alignment: .leading, spacing: 8) {
-                Button {
-                    if interaction.acceptsTap { model.navigate(.preview(pick.id)) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(pick.show.title).font(pick.show.lettering(.headline, .bold))
-                        Text(pick.episode.title).font(pick.show.lettering(.subheadline, .medium)).lineLimit(2)
-                        Text("New. " + pick.reason).font(.footnote).foregroundStyle(Color.quieter).lineLimit(3)
-                            .padding(.top, 2)
+            HStack(spacing: 13) {
+                if taped {
+                    Button(action: open) { SmallTape(show: pick.show, width: 98).contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 9) {
+                    Button(action: open) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(pick.show.title).font(pick.show.lettering(.footnote, .bold))
+                                .foregroundStyle(TapeStyle.matte(pick.show.tint).blended(with: .white, amount: 0.62))
+                            Text(pick.episode.displayTitle).font(pick.show.lettering(.callout, .semibold)).lineLimit(3)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }.buttonStyle(.plain)
-                PickActions(interaction: interaction, pick: pick)
-            }
-            .padding(12)
-            .padding(.leading, 58).padding(.trailing, pick.show.deep ? 12 : 0)
-            .background {
-                HStack(spacing: 0) {
-                    pick.show.tint.frame(width: 58)
-                    Color.shell
-                    if pick.show.deep { pick.show.tint.frame(width: 12) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Something new: \(pick.show.title), \(pick.episode.displayTitle)")
+                    .accessibilityHint("Read about this episode")
+                    PickActions(interaction: interaction, pick: pick)
                 }
             }
-            .overlay(alignment: .leading) { Cover(show: pick.show, size: 50, art: true).frame(width: 58) }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .padding(.vertical, 10).padding(.leading, taped ? 10 : 14).padding(.trailing, 13)
+            .background(Color.shell)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
             .overlay {
-                RoundedRectangle(cornerRadius: 6).strokeBorder(
+                RoundedRectangle(cornerRadius: 7).strokeBorder(
                     Color.cream.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
             }
         }
