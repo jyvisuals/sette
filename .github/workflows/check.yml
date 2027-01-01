@@ -22,7 +22,7 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          xcodebuild test-without-building -project Sette.xcodeproj -scheme Sette -destination "id=$SIM" -derivedDataPath dd -retry-tests-on-failure -test-iterations 3 -resultBundlePath r.xcresult 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST"
+          xcodebuild test-without-building -project Sette.xcodeproj -scheme Sette -destination "id=$SIM" -derivedDataPath dd -retry-tests-on-failure -test-iterations 3 -resultBundlePath r.xcresult 2>&1 | tee test.log | grep -E "error:|small tape|Test Case.*(passed|failed)|Executed|TEST"
       - name: What failing tests did
         if: always()
         run: |
