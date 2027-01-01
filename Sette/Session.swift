@@ -389,8 +389,9 @@ final class Session {
         guard let show = shelf.shows[id], show.coverColor.isEmpty, let cover = image.cgImage,
             learnedColors.insert(id).inserted
         else { return }
-        Task {
+        Task { [weak self] in
             let hex = await Task.detached(priority: .utility) { CoverColor.vivid(cover) }.value
+            guard let self else { return }
             enqueue({ try await $0.setCoverColor(id, hex) }, reload: false)
             colorReload?.cancel()
             colorReload = Task { [weak self] in
