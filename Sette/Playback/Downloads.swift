@@ -13,11 +13,14 @@ final class Downloads {
         saved = Set(contents.map { $0.deletingPathExtension().lastPathComponent })
     }
 
-    func url(for episode: Episode) -> URL? {
-        if saved.contains(episode.id), let file = fileURL(episode), FileManager.default.fileExists(atPath: file.path) {
-            return file
-        }
-        return URL.podcast(episode.audio)
+    func url(for episode: Episode) -> URL? { file(for: episode) ?? URL.podcast(episode.audio) }
+
+    /// The saved episode, if it’s on the phone.
+    func file(for episode: Episode) -> URL? {
+        guard saved.contains(episode.id), let file = fileURL(episode),
+            FileManager.default.fileExists(atPath: file.path)
+        else { return nil }
+        return file
     }
 
     private func fileURL(_ episode: Episode) -> URL? {
