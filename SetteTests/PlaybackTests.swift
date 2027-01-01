@@ -1,5 +1,6 @@
 import AVFoundation
 import MediaPlayer
+import SwiftUI
 import XCTest
 
 @testable import Sette
@@ -42,6 +43,37 @@ final class PlaybackTests: XCTestCase {
         deck.pause()
         deck.seek(to: -5)
         XCTAssertEqual(deck.position, 0)
+    }
+
+    func testCoverColorPicksTheVividShare() throws {
+        func picture(_ parts: [(UIColor, CGFloat)]) throws -> CGImage {
+            let size = CGSize(width: 100, height: 100)
+            let image = UIGraphicsImageRenderer(size: size).image { context in
+                var y: CGFloat = 0
+                for (color, height) in parts {
+                    color.setFill()
+                    context.fill(CGRect(x: 0, y: y, width: 100, height: height))
+                    y += height
+                }
+            }
+            return try XCTUnwrap(image.cgImage)
+        }
+        let blue = UIColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1)
+        let hex = CoverColor.vivid(try picture([(.black, 70), (blue, 30)]))
+        let channels = Color(hex: hex).channels
+        XCTAssertEqual(channels.b, 0.9, accuracy: 0.06)
+        XCTAssertLessThan(channels.r, 0.2)
+        XCTAssertEqual(CoverColor.vivid(try picture([(.black, 50), (.white, 50)])), CoverColor.neutral)
+        XCTAssertEqual(CoverColor.vivid(try picture([(.black, 99), (.red, 1)])), CoverColor.neutral)
+    }
+
+    func testReelsTradeTape() {
+        XCTAssertEqual(TapeReel.radius(fill: 0, hub: 21, full: 52), 21, accuracy: 0.001)
+        XCTAssertEqual(TapeReel.radius(fill: 1, hub: 21, full: 52), 52, accuracy: 0.001)
+        let left = TapeReel.radius(fill: 0.7, hub: 21, full: 52)
+        let right = TapeReel.radius(fill: 0.3, hub: 21, full: 52)
+        // The amount of tape on both reels together never changes.
+        XCTAssertEqual(left * left + right * right, 21 * 21 + 52 * 52, accuracy: 0.001)
     }
 
     static func silence(url: URL, seconds: Int) throws {

@@ -169,45 +169,40 @@ struct MiniPlayer: View {
     var body: some View {
         let deck = model.deck
         if let show = deck.show, let episode = deck.episode {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 Button {
                     model.playerPath = []
                     model.playerVisible = true
                 } label: {
-                    HStack(spacing: 10) {
-                        Cover(show: show, size: 38)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 7) {
-                                Reels(playing: deck.playing)
-                                Text(deck.playing ? "Now playing" : "Paused").font(.footnote.bold())
-                            }.foregroundStyle(Color.cream)
-                            Text(show.title).font(.subheadline.bold()).lineLimit(1)
+                    HStack(spacing: 9) {
+                        TapeReel(fill: 1 - episode.fraction, playing: deck.playing && !deck.waiting)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(episode.displayTitle).font(.subheadline.bold()).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            GeometryReader { geo in
+                                Capsule().fill(Color.white.opacity(0.2))
+                                Capsule().fill(show.tint).frame(width: geo.size.width * episode.fraction)
+                            }.frame(height: 4)
                         }
-                        Spacer(minLength: 0)
+                        TapeReel(fill: episode.fraction, playing: deck.playing && !deck.waiting)
                     }.frame(minHeight: 48).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open player, \(show.title), \(episode.displayTitle)")
+                .accessibilityValue("\(Int(episode.fraction * 100)) percent played")
                 .accessibilityIdentifier("mini.open")
                 Button(action: deck.toggle) {
                     Image(systemName: deck.playing ? "pause.fill" : "play.fill")
                         .font(.headline.weight(.bold)).foregroundStyle(Color.keyInk)
-                        .frame(width: 44, height: 44).background(Color.cream, in: Circle())
+                        .frame(width: 44, height: 44).background(Color.tapeYellow, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(deck.playing ? "Pause" : "Play")
                 .accessibilityIdentifier("mini.toggle")
             }
-            .padding(.horizontal, 13).padding(.vertical, 7)
-            .background(alignment: .leading) {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        show.wash.blended(with: .shell, amount: 0.52)
-                        show.capsule.opacity(0.21).frame(width: geo.size.width * episode.fraction)
-                    }
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Color(hex: "#15111A"), in: RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.12)) }
             .padding(.horizontal, 10).padding(.bottom, 8).padding(.top, 4)
         }
     }

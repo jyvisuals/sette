@@ -56,6 +56,8 @@ final class Session {
     @ObservationIgnored private var currentReload = 0
     @ObservationIgnored private var discoveryDay: Int?
     @ObservationIgnored private var writes: Task<Void, Never>?
+    @ObservationIgnored private var learnedColors: Set<String> = []
+    @ObservationIgnored private var colorReload: Task<Void, Never>?
     @ObservationIgnored var localAudio: URL?
     @ObservationIgnored var offlineFixture = false
 
@@ -379,6 +381,24 @@ final class Session {
             notify(new == 0 ? "Up to date" : "\(new) new \(new == 1 ? "episode" : "episodes")")
         }
         return reached
+    }
+
+    /// Take a show’s color from its cover the first time one loads. Covers arrive in bursts,
+    /// so the lists redraw once after the last of them.
+    func learnColor(_ id: String, from image: UIImage) {
+        guard let show = shelf.shows[id], show.coverColor.isEmpty, let cover = image.cgImage,
+            learnedColors.insert(id).inserted
+        else { return }
+        Task {
+            let hex = await Task.detached(priority: .utility) { CoverColor.vivid(cover) }.value
+            enqueue({ try await $0.setCoverColor(id, hex) }, reload: false)
+            colorReload?.cancel()
+            colorReload = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+                await self?.waitForWrites()
+                await self?.reload()
+            }
+        }
     }
 
     /// Shows worth checking often: everything the listener still plays.

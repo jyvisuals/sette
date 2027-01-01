@@ -65,18 +65,21 @@ struct RootView: View {
         @Bindable var model = model
         VStack(spacing: 0) {
             NavigationStack(path: $model.path) {
-                Group {
-                    if !model.ready {
-                        ProgressView().tint(Color.cream)
-                    } else {
-                        switch model.page {
-                        case .feed: FeedView()
-                        case .filter: FilterView()
-                        case .discover: DiscoverView()
+                VStack(spacing: 0) {
+                    TapeRibbon()
+                    Group {
+                        if !model.ready {
+                            ProgressView().tint(Color.cream)
+                        } else {
+                            switch model.page {
+                            case .feed: FeedView()
+                            case .filter: FilterView()
+                            case .discover: DiscoverView()
+                            }
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.backgroundInk.ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Destination.self) { destination in
@@ -84,7 +87,7 @@ struct RootView: View {
                 }
             }
             .overlay(alignment: .bottom) { FeedbackView() }
-            if model.deck.episode != nil { MiniPlayer() }
+            if model.deck.currentID != nil { MiniPlayer() }
             TabStrip()
         }
         .foregroundStyle(Color.paper)
@@ -158,7 +161,7 @@ private struct TabStrip: View {
                         .frame(height: 22)
                         Text(page.name).font(.caption.weight(selected ? .bold : .medium))
                     }
-                    .foregroundStyle(selected ? Color.cream : Color.quieter)
+                    .foregroundStyle(selected ? Color.tapeYellow : Color.quieter)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .contentShape(Rectangle())
                 }

@@ -145,7 +145,10 @@ final class Database {
             try execute(
                 "CREATE INDEX IF NOT EXISTS history ON episodes(show, played, duration, position, completed) WHERE played > 0 OR position > 0 OR completed = 1"
             )
-            try execute("PRAGMA user_version = 1")
+            let hasCoverColor = try count(
+                "SELECT count(*) FROM pragma_table_info('shows') WHERE name='coverColor'")
+            if hasCoverColor == 0 { try execute("ALTER TABLE shows ADD COLUMN coverColor TEXT") }
+            try execute("PRAGMA user_version = 2")
         }
     }
 }

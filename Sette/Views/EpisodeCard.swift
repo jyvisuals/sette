@@ -146,7 +146,7 @@ struct SwipeReveal<Content: View>: View {
                     .padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(delta < 0 ? Color(hex: "#A53940") : Color.cream)
                     .opacity(engaged ? 1 : 0.64)
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                     .accessibilityHidden(true)
                 }
             }
@@ -177,10 +177,15 @@ struct EpisodeCard: View {
     private var inQueue: Bool {
         model.shelf.next.contains(episode.id) || model.shelf.previousQueue.contains(episode.id)
     }
-    private var selected: Bool { model.deck.episode?.id == episode.id }
+    private var selected: Bool { model.deck.currentID == episode.id }
     private var full: Bool { size == .lead }
     private var slim: Bool { size == .slim && !dynamicType.isAccessibilitySize }
-    private var corner: CGFloat { full ? 18 : (slim ? 11 : 13) }
+    private var corner: CGFloat { full ? 9 : 6 }
+    /// A show’s own page doesn’t repeat its cover, and large text needs the room.
+    private var bare: Bool { !showLink || dynamicType.isAccessibilitySize }
+    private var spine: CGFloat { bare ? 12 : (full ? 96 : 58) }
+    /// Deep shows are colored at both ends.
+    private var tail: CGFloat { show.deep ? 12 : 0 }
 
     var body: some View {
         SwipeReveal(
@@ -198,12 +203,20 @@ struct EpisodeCard: View {
             }
         ) {
             content
-                .padding(.horizontal, full ? 17 : 14)
-                .padding(.vertical, full ? 19 : (slim ? 0 : 9))
-                .frame(maxWidth: .infinity, minHeight: slim ? 46 : (full ? 115 : 78), alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, slim ? 5 : (full ? 14 : 10))
+                .padding(.leading, spine).padding(.trailing, tail)
+                .frame(maxWidth: .infinity, minHeight: slim ? 48 : (full ? 128 : 76), alignment: .leading)
                 .background { backdrop }
-                .overlay(alignment: .leading) { show.stripe.frame(width: slim ? 3 : 5) }
-                .overlay(alignment: .trailing) { if show.deep { show.stripe.frame(width: slim ? 3 : 5) } }
+                .overlay(alignment: .leading) {
+                    if !bare && joint != .last { cover(full ? 72 : (slim ? 30 : 42)) }
+                }
+                .overlay(alignment: .top) {
+                    if joint != .last { Color.white.opacity(0.1).frame(height: 1).allowsHitTesting(false) }
+                }
+                .overlay(alignment: .bottom) {
+                    if joint != .first { Color.black.opacity(0.28).frame(height: 2).allowsHitTesting(false) }
+                }
                 .clipShape(shape)
                 .overlay { if selected { shape.strokeBorder(Color.cream.opacity(0.63), lineWidth: 1.2) } }
                 .opacity(episode.completed && !selected ? 0.59 : 1)
@@ -222,47 +235,41 @@ struct EpisodeCard: View {
             topTrailingRadius: joint == .last ? 0 : corner)
     }
 
-    @ViewBuilder private var content: some View {
-        if slim {
-            HStack(spacing: 8) {
-                cover(23)
-                showName.lineLimit(1).layoutPriority(1)
-                title.lineLimit(1)
-                Capsules(seconds: episode.duration, tint: show.capsule, compact: true).fixedSize()
-            }.frame(minHeight: 44)
-        } else {
-            HStack(alignment: .center, spacing: full ? 13 : 10) {
-                if showLink && joint != .last && !dynamicType.isAccessibilitySize {
-                    cover(full ? 67 : 38)
-                } else if joint == .last && !dynamicType.isAccessibilitySize {
-                    Color.clear.frame(width: 38, height: 1)
+    private var content: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: slim ? 1 : 2) {
+                if slim {
+                    Text(show.title).font(show.lettering(.subheadline, .bold)).foregroundStyle(Color.paper)
+                        .lineLimit(1).accessibilityHidden(true)
+                } else if joint != .last && showLink {
+                    showName.lineLimit(dynamicType.isAccessibilitySize ? 3 : (full ? 2 : 1))
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    if joint != .last && showLink {
-                        showName.lineLimit(full || dynamicType.isAccessibilitySize ? 3 : 1)
-                    }
-                    title.lineLimit(dynamicType.isAccessibilitySize ? nil : (full || !showLink ? 4 : 2))
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 7) {
-                        if episode.duration > 0 {
-                            Capsules(seconds: episode.duration, tint: full ? .paper : show.capsule).fixedSize()
-                        }
-                        Text(metadata).font(.caption.weight(.medium)).foregroundStyle(Color.paper.opacity(0.73))
-                            .lineLimit(2)
-                        if model.downloads.saved.contains(episode.id) {
-                            Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(Color.cream)
-                                .accessibilityLabel("Downloaded")
-                        }
-                        if model.downloads.queued.contains(episode.id) { ProgressView().controlSize(.mini) }
-                    }.padding(.top, 5)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if selected && model.deck.playing {
-                    Image(systemName: "waveform").font(.caption.weight(.bold)).foregroundStyle(Color.cream)
-                        .accessibilityLabel("Now playing")
-                }
+                title.lineLimit(
+                    slim ? 1 : (dynamicType.isAccessibilitySize ? nil : (full || !showLink ? 4 : 2))
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                if !slim { details }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if selected && model.deck.playing {
+                Reels(playing: true).foregroundStyle(Color.cream)
             }
         }
+    }
+
+    private var details: some View {
+        HStack(spacing: 7) {
+            if episode.duration > 0 {
+                Capsules(seconds: episode.duration, tint: show.capsule).fixedSize()
+            }
+            Text(metadata).font(.caption.weight(.medium)).foregroundStyle(Color.paper.opacity(0.73))
+                .lineLimit(2)
+            if model.downloads.saved.contains(episode.id) {
+                Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(Color.cream)
+                    .accessibilityLabel("Downloaded")
+            }
+            if model.downloads.queued.contains(episode.id) { ProgressView().controlSize(.mini) }
+        }.padding(.top, 5)
     }
 
     private var metadata: String {
@@ -286,8 +293,8 @@ struct EpisodeCard: View {
             guard interaction.acceptsTap else { return }
             if showLink { model.navigate(.show(show.id)) } else { playFromTap() }
         } label: {
-            Cover(show: show, size: dimension)
-                .frame(minWidth: dimension, minHeight: 44).contentShape(Rectangle())
+            Cover(show: show, size: dimension, art: true)
+                .frame(width: spine).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(showLink ? "Open \(show.title)" : "Play \(episode.title)")
@@ -300,12 +307,11 @@ struct EpisodeCard: View {
             HStack(spacing: 4) {
                 Text(show.title)
                     .font(
-                        show.lettering(
-                            full ? .title3 : (slim ? .subheadline : .headline), full || show.deep ? .heavy : .bold)
+                        show.lettering(full ? .title3 : .headline, full || show.deep ? .heavy : .bold)
                     )
                     .foregroundStyle(Color.paper)
                     .multilineTextAlignment(.leading)
-                if let trend = show.stats.trend, !slim {
+                if let trend = show.stats.trend {
                     Image(systemName: trend).font(.caption2.bold()).foregroundStyle(Color.quieter)
                         .accessibilityHidden(true)
                 }
@@ -322,7 +328,7 @@ struct EpisodeCard: View {
             playFromTap()
         } label: {
             GuestTitle(
-                episode: episode, show: show, style: full || !showLink ? .body : (slim ? .caption : .subheadline)
+                episode: episode, show: show, style: full || !showLink ? .body : (slim ? .footnote : .subheadline)
             )
             .foregroundStyle(Color.paper.opacity(full ? 0.94 : 0.85))
             .multilineTextAlignment(.leading)
@@ -366,25 +372,24 @@ struct EpisodeCard: View {
     private var backdrop: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                if full {
-                    LinearGradient(
-                        colors: [
-                            show.wash.blended(with: .shell, amount: 0.35),
-                            show.wash.blended(with: .shell, amount: 0.73),
-                        ],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)
-                } else {
-                    Color.shell
-                }
+                Color.shell
                 if !episode.completed && episode.fraction > 0 {
-                    show.capsule.opacity(full ? 0.22 : 0.27)
-                        .frame(width: proxy.size.width * episode.fraction)
+                    show.tint.opacity(0.24)
+                        .frame(width: max(0, proxy.size.width - spine - tail) * episode.fraction)
+                        .offset(x: spine)
                 }
                 if joint == .last {
                     VStack {
                         Color.separator.frame(height: 1)
                         Spacer()
                     }
+                }
+                show.tint.frame(width: spine)
+                    .overlay(alignment: .trailing) { Color.black.opacity(0.2).frame(width: 2) }
+                if tail > 0 {
+                    show.tint.frame(width: tail)
+                        .overlay(alignment: .leading) { Color.black.opacity(0.2).frame(width: 2) }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         }

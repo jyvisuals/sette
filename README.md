@@ -46,5 +46,6 @@ Use **Product → Test** on an iPhone simulator. Tests use fabricated records an
 ## Dependencies and data
 
 - [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) reads backup archives. Its [MIT license](Sette/ZIPFoundation-LICENSE.txt) is included in the app.
+- The mixtape is lettered in [Caveat Brush](https://fonts.google.com/specimen/Caveat+Brush) under the [SIL Open Font License](Sette/CaveatBrush-OFL.txt).
 - Public feed references in `Sette/Directory.json` were selected from the [Podcast Index catalog](https://github.com/Podcastindex-org/database). Episode text and artwork are loaded from publishers.
 - Sette is an independent app. Pocket Casts is referenced for backup compatibility.

@@ -42,7 +42,7 @@ struct FeedView: View {
 
     private var episodes: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: 3) {
                 if model.linking || !model.showsToLink.isEmpty { LinkPanel() }
                 if !model.shelf.previousQueue.isEmpty && !model.feed.contains(where: { $0.id == .next }) {
                     priorQueue
@@ -64,8 +64,8 @@ struct FeedView: View {
                                 extra: entry.more > 0
                                     ? "\(entry.more) more \(kind == .older ? "older" : kind.rawValue.lowercased())" : ""
                             )
-                            .padding(.top, join == .last ? -6 : 0)
-                            .padding(.bottom, lead ? 4 : 0)
+                            .padding(.top, join == .last ? -3 : 0)
+                            .padding(.bottom, lead ? 5 : 0)
                             if kind == .week, index == 5, let pick = model.picks.first { PickCard(pick: pick) }
                         }
                         if section.id == .next && !model.shelf.previousQueue.isEmpty { priorQueue }
@@ -130,7 +130,7 @@ struct FeedView: View {
             withAnimation(reduceMotion ? nil : Motion.open) {
                 if isOpen { expanded.remove(section.id) } else { expanded.insert(section.id) }
             }
-        }
+        }.padding(.vertical, 3)
         if isOpen {
             ForEach(section.folded) { entry in EpisodeCard(episode: entry.episode, show: entry.show, size: .slim) }
         }

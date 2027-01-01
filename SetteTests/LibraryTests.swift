@@ -112,6 +112,24 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(restored.episodes["b"], before.episodes["b"])
     }
 
+    func testOlderLibraryGainsCoverColors() async throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("Listening.sqlite3")
+        do {
+            let old = try Database(at: file)
+            try old.prepareSchema()
+            try old.execute("ALTER TABLE shows DROP COLUMN coverColor")
+            try old.execute("INSERT INTO shows(id,title,color,subscribed) VALUES('a','Garden','#F44336',1)")
+        }
+        let library = Library(at: root)
+        let before = try await library.snapshot()
+        XCTAssertEqual(before.shows["a"]?.coverColor, "")
+        try await library.setCoverColor("a", "#3366CC")
+        let after = try await library.snapshot()
+        XCTAssertEqual(after.shows["a"]?.coverColor, "#3366CC")
+        XCTAssertEqual(after.shows["a"]?.color, "#F44336")
+    }
+
     func testFeedLinkingNeedsSharedEpisodes() {
         let show = Podcast(id: "a", title: "Garden", author: "Kestrel")
         let items = ["One", "Two", "Three"].map {

@@ -180,7 +180,7 @@ private struct ShowRow: View {
                 model.navigate(.show(show.id))
             } label: {
                 HStack(spacing: 11) {
-                    Cover(show: show, size: 31)
+                    Cover(show: show, size: 34, art: true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(show.title).font(show.lettering(.headline, show.deep ? .heavy : .bold))
                             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
@@ -221,8 +221,8 @@ private struct ShowRow: View {
             }
         }
         .padding(.trailing, 5).background(Color.shell)
-        .overlay(alignment: .leading) { show.stripe.frame(width: 5) }
-        .overlay(alignment: .trailing) { if show.deep { show.stripe.frame(width: 5) } }
+        .overlay(alignment: .leading) { show.tint.frame(width: 5) }
+        .overlay(alignment: .trailing) { if show.deep { show.tint.frame(width: 5) } }
         .clipShape(RoundedRectangle(cornerRadius: 13))
         .contextMenu {
             Button(show.deep ? "Make easy" : "Make deep") { model.adjustShow(show) { $0.deep.toggle() } }
@@ -240,7 +240,7 @@ private struct ReorderView: View {
             List {
                 ForEach(shows) { show in
                     HStack {
-                        Cover(show: show, size: 30)
+                        Cover(show: show, size: 30, art: true)
                         Text(show.title).lineLimit(1)
                         if show.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                     }
@@ -273,7 +273,7 @@ struct ShowView: View {
     private var show: Podcast? { model.shelf.shows[id] }
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 7) {
+            LazyVStack(alignment: .leading, spacing: 3) {
                 if let show {
                     HStack(alignment: .center, spacing: 14) {
                         Cover(show: show, size: 62, art: true)
@@ -364,7 +364,7 @@ struct GuestView: View {
     @State private var items: [Episode] = []
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 7) {
+            LazyVStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(person).font(.title.bold())
                     Spacer()
@@ -386,7 +386,7 @@ struct DownloadsView: View {
     @State private var saved: [Episode] = []
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 8) {
+            LazyVStack(spacing: 3) {
                 ForEach(saved) { item in
                     if let show = model.shelf.shows[item.showID] { EpisodeCard(episode: item, show: show) }
                 }

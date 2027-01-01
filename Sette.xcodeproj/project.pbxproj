@@ -35,6 +35,8 @@
 		D124D073154EBE82C0302A93 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98B6F5691DC082312AC7223A /* Models.swift */; };
 		DB675E0F1777F8DA197D7D67 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB198335B2A365BCE39A9D0 /* PlayerView.swift */; };
 		DB921D35090F24013887A4A7 /* Refresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = B88BCF0A31A5281E27BAE3CB /* Refresh.swift */; };
+		C0FFEE0000000000000000A1 /* CaveatBrush-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000000A2 /* CaveatBrush-Regular.ttf */; };
+		C0FFEE0000000000000000B1 /* CaveatBrush-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000000B2 /* CaveatBrush-OFL.txt */; };
 		DF66331BA46E172AF7E190CA /* ZIPFoundation-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4B9B9FB4E4F068097C04C096 /* ZIPFoundation-LICENSE.txt */; };
 		E00E7E22FE406880C8B41F74 /* FeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE785C7F12067649A5BCF51 /* FeedTests.swift */; };
 		E779CDA55B1186522EF1EF5E /* ListeningFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16AF8E68DDC3F5CB6EABCACD /* ListeningFilter.swift */; };
@@ -74,6 +76,8 @@
 		41E3A4B0CE714B436A4D4273 /* Deck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Deck.swift; sourceTree = "<group>"; };
 		45A160ADA76FB23208915AAE /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		465939E8AB7624F8EA8D7A87 /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000000A2 /* CaveatBrush-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CaveatBrush-Regular.ttf"; sourceTree = "<group>"; };
+		C0FFEE0000000000000000B2 /* CaveatBrush-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "CaveatBrush-OFL.txt"; sourceTree = "<group>"; };
 		4B9B9FB4E4F068097C04C096 /* ZIPFoundation-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ZIPFoundation-LICENSE.txt"; sourceTree = "<group>"; };
 		50817F753FEFAFE32C41F5EE /* Database.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Database.swift; sourceTree = "<group>"; };
 		51401B7A62A9EAC582F7648E /* Import.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Import.swift; sourceTree = "<group>"; };
@@ -190,6 +194,8 @@
 				26018BBC362BC346F8EB3AC8 /* Session.swift */,
 				A1F0C212B00169FB5F6698E6 /* SetteApp.swift */,
 				3405F83AB5C127537E4D1011 /* SimulatorFixtures.swift */,
+				C0FFEE0000000000000000A2 /* CaveatBrush-Regular.ttf */,
+				C0FFEE0000000000000000B2 /* CaveatBrush-OFL.txt */,
 				4B9B9FB4E4F068097C04C096 /* ZIPFoundation-LICENSE.txt */,
 				3E4A05EC2FE312E6CC0EBE33 /* Core */,
 				453EC29A1E45F62E16C07EFC /* Library */,
@@ -340,6 +346,8 @@
 				F38E2216C99734D43FDFE042 /* Assets.xcassets in Resources */,
 				ADA2BC3AF09024627424FB8F /* Directory.json in Resources */,
 				12A3A6B3D346A27216A639DB /* PrivacyInfo.xcprivacy in Resources */,
+				C0FFEE0000000000000000A1 /* CaveatBrush-Regular.ttf in Resources */,
+				C0FFEE0000000000000000B1 /* CaveatBrush-OFL.txt in Resources */,
 				DF66331BA46E172AF7E190CA /* ZIPFoundation-LICENSE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -543,7 +551,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -616,7 +624,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

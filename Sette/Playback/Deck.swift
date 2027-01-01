@@ -14,6 +14,8 @@ private actor AudioRoute {
 @MainActor @Observable
 final class Deck {
     private(set) var episode: Episode?
+    /// Changes only when a different episode loads, so lists don’t redraw on every tick.
+    private(set) var currentID: String?
     private(set) var show: Podcast?
     private(set) var playing = false
     private(set) var waiting = false
@@ -65,6 +67,7 @@ final class Deck {
         self.show = show
         self.source = source
         episode = item
+        if currentID != item.id { currentID = item.id }
         playing = false
         waiting = false
         failure = nil

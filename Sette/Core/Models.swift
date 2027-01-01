@@ -7,6 +7,8 @@ struct Podcast: Identifiable, Hashable, Sendable {
     var category = ""
     var color = "#E49672"
     var background = "#632E46"
+    /// Learned from the artwork. Empty until a cover has loaded.
+    var coverColor = ""
     var feed = ""
     var artwork = ""
     var subscribed = true

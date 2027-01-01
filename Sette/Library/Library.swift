@@ -27,7 +27,7 @@ actor Library {
 
     private static let showColumns = """
         id, title, author, category, color, background, feed, artwork, subscribed, added,
-        favorite, deep, rank, speed, intro, latest
+        favorite, deep, rank, speed, intro, latest, coverColor
         """
     static let episodeColumns = """
         id, show, title, published, duration, position, played, completed, archived, removed, sample,
@@ -37,7 +37,7 @@ actor Library {
     private static func readShow(_ row: Database.Row) -> Podcast {
         Podcast(
             id: row.string(0), title: row.string(1), author: row.string(2), category: row.string(3),
-            color: row.string(4), background: row.string(5), feed: row.string(6), artwork: row.string(7),
+            color: row.string(4), background: row.string(5), coverColor: row.string(16), feed: row.string(6), artwork: row.string(7),
             subscribed: row.bool(8), added: row.double(9), favorite: row.bool(10), deep: row.bool(11),
             rank: row.isNull(12) ? nil : row.int(12), speed: row.double(13), intro: row.int(14),
             lastPublished: row.double(15))
@@ -160,6 +160,10 @@ actor Library {
                 .real(episode.position), .real(episode.duration), .real(episode.played), .flag(episode.completed),
                 .text(episode.id),
             ])
+    }
+
+    func setCoverColor(_ id: String, _ hex: String) throws {
+        try connection().execute("UPDATE shows SET coverColor=? WHERE id=?", [.text(hex), .text(id)])
     }
 
     /// Leaves the position and play date alone, so undoing it restores the episode exactly.

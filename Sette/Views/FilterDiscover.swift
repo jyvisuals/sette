@@ -50,7 +50,7 @@ struct FilterView: View {
                 let summary = (options.minutes.map { "\($0) min or less" } ?? "Any length")
                 Text(summary + (options.mood == .any ? "" : ", " + options.mood.rawValue.lowercased()))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.quieter).padding(.leading, 3)
-                VStack(spacing: 8) {
+                VStack(spacing: 3) {
                     let offset = start < answers.count ? start : 0
                     ForEach(Array(answers.dropFirst(offset).prefix(3).enumerated()), id: \.element.id) { index, item in
                         EpisodeCard(episode: item.episode, show: item.show, size: index == 0 ? .lead : .standard)
@@ -121,24 +121,17 @@ struct DiscoverView: View {
     @Environment(Session.self) private var model
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("Discover").font(.title.weight(.heavy)).tracking(-0.8)
+                    .accessibilityAddTraits(.isHeader)
                     .padding(.leading, 4).padding(.top, 7)
-                Text("Try a single episode without following the show.")
-                    .font(.subheadline).foregroundStyle(Color.quieter)
-                    .padding(.horizontal, 4).padding(.bottom, 8)
-                if model.loadingPicks && model.picks.isEmpty {
-                    HStack(spacing: 12) {
-                        ProgressView().tint(Color.cream)
-                        Text("Looking for fresh episodes…").font(.subheadline)
-                    }.padding(.vertical, 50).frame(maxWidth: .infinity)
-                }
-                ForEach(model.picks) { pick in PickCard(pick: pick) }
                 if model.triedDiscovery && !model.loadingPicks && model.picks.isEmpty {
                     Text("No more picks right now. Check your connection or come back later.")
                         .foregroundStyle(Color.quieter).padding(.vertical, 12)
                     Button("Look again") { Task { await model.discover(force: true) } }
                         .buttonStyle(SetteButton(wide: true))
+                } else {
+                    Mixtape(picks: model.picks)
                 }
             }.padding(.horizontal, 12).padding(.bottom, 18)
         }
@@ -147,38 +140,122 @@ struct DiscoverView: View {
     }
 }
 
+extension Font {
+    /// The handwriting belongs to the mixtape and nowhere else.
+    static func handwritten(_ size: CGFloat, _ style: Font.TextStyle) -> Font {
+        .custom("CaveatBrush-Regular", size: size, relativeTo: style)
+    }
+}
+
+/// The day’s picks, written on a cassette insert.
+private struct Mixtape: View {
+    let picks: [Pick]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("A mix for Jon").font(.handwritten(35, .largeTitle))
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 9)
+            TapeStripes().frame(height: 20)
+            if picks.isEmpty {
+                ForEach(0..<5) { _ in
+                    Color.keyInk.opacity(0.16).frame(height: 1).padding(.top, 70).padding(.horizontal, 16)
+                }
+                Text("Looking for fresh episodes…").font(.handwritten(20, .body)).padding(16)
+            } else {
+                ForEach(picks) { pick in
+                    MixRow(pick: pick)
+                    if pick.id != picks.last?.id { Color(hex: "#E2CFA8").frame(height: 1) }
+                }
+            }
+        }
+        .foregroundStyle(Color.keyInk)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.insert)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+private struct MixRow: View {
+    @State private var interaction = CardGesture()
+    @Environment(Session.self) private var model
+    let pick: Pick
+
+    private func open() { if interaction.acceptsTap { model.navigate(.preview(pick.id)) } }
+
+    var body: some View {
+        SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
+            HStack(alignment: .center, spacing: 11) {
+                Cover(show: pick.show, size: 42, art: true).frame(maxHeight: .infinity, alignment: .top)
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(pick.show.title).font(.handwritten(22, .title3))
+                        Text(pick.episode.title).font(.subheadline.bold()).lineLimit(3)
+                        Text(pick.reason).font(.footnote).foregroundStyle(Color(hex: "#5F5060"))
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Read about this episode")
+                .accessibilityActions { Button("Skip") { model.decide(pick, tryIt: false) } }
+                Button {
+                    if interaction.acceptsTap { model.decide(pick, tryIt: true) }
+                } label: {
+                    Image(systemName: "plus").font(.headline.bold()).foregroundStyle(Color.insert)
+                        .frame(width: 44, height: 44).background(Color.keyInk, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Try \(pick.show.title)")
+                .accessibilityIdentifier("Try it")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(Color.insert)
+            .contextMenu {
+                Button("Try it", systemImage: "plus") { model.decide(pick, tryIt: true) }
+                Button("Skip", systemImage: "xmark") { model.decide(pick, tryIt: false) }
+            }
+        }
+    }
+}
+
+/// The feed’s one new pick: a tape like the others, with a dashed outline and its reason.
 struct PickCard: View {
     @State private var interaction = CardGesture()
     @Environment(Session.self) var model
     let pick: Pick
     var body: some View {
         SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
-            HStack(alignment: .top, spacing: 12) {
-                Cover(show: pick.show, size: 39, art: true)
-                VStack(alignment: .leading, spacing: 8) {
-                    Button {
-                        if interaction.acceptsTap { model.navigate(.preview(pick.id)) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(pick.show.title).font(pick.show.lettering(.headline, .bold))
-                            Text(pick.episode.title).font(pick.show.lettering(.subheadline, .medium)).lineLimit(3)
-                        }.multilineTextAlignment(.leading)
-                    }.buttonStyle(.plain)
-                    Text(pick.reason).font(.subheadline).foregroundStyle(Color.quieter).lineSpacing(1)
-                    Capsules(seconds: pick.episode.duration, tint: pick.show.capsule).padding(.vertical, 4)
-                    PickActions(interaction: interaction, pick: pick)
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    if interaction.acceptsTap { model.navigate(.preview(pick.id)) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(pick.show.title).font(pick.show.lettering(.headline, .bold))
+                        Text(pick.episode.title).font(pick.show.lettering(.subheadline, .medium)).lineLimit(2)
+                        Text("New. " + pick.reason).font(.footnote).foregroundStyle(Color.quieter).lineLimit(3)
+                            .padding(.top, 2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }.buttonStyle(.plain)
+                PickActions(interaction: interaction, pick: pick)
+            }
+            .padding(12)
+            .padding(.leading, 58).padding(.trailing, pick.show.deep ? 12 : 0)
+            .background {
+                HStack(spacing: 0) {
+                    pick.show.tint.frame(width: 58)
+                    Color.shell
+                    if pick.show.deep { pick.show.tint.frame(width: 12) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .background(Color.backgroundInk)
+            .overlay(alignment: .leading) { Cover(show: pick.show, size: 42, art: true).frame(width: 58) }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay {
-                RoundedRectangle(cornerRadius: 15).strokeBorder(
-                    Color.cream.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                RoundedRectangle(cornerRadius: 6).strokeBorder(
+                    Color.cream.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
             }
-            .overlay(alignment: .leading) { pick.show.stripe.frame(width: 5) }
-            .overlay(alignment: .trailing) { if pick.show.deep { pick.show.stripe.frame(width: 5) } }
-            .clipShape(RoundedRectangle(cornerRadius: 15))
         }
     }
 }
