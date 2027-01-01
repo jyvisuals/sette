@@ -90,7 +90,9 @@ struct FeedView: View {
         .refreshable {
             let subscriptions = model.shelf.subscriptions
             let awake = subscriptions.filter { !$0.asleep(at: Date.now.timeIntervalSince1970) }
-            await model.refresh(awake.isEmpty ? subscriptions : awake)
+            // Release the pull control immediately. The header tracks the session’s
+            // progress while the listener continues scrolling through the feed.
+            Task { await model.refresh(awake.isEmpty ? subscriptions : awake) }
         }
     }
 
