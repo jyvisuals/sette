@@ -101,7 +101,7 @@ final class Session {
             if offlineFixture {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-show-player"), let item = feed.first?.visible.first {
-                    choose(item.episode, show: item.show)
+                    choose(item.episode, show: item.show, byHand: false)
                 }
                 if args.contains("-show-filter") { page = .filter }
                 if args.contains("-show-shows") { showsMode = true }
@@ -218,17 +218,27 @@ final class Session {
         page = .feed
         showsMode = false
         playerVisible = false
+        tapeOut = true
     }
 
     /// Consume the old shell once, even when a new episode is selected from a show page.
     @ObservationIgnored var outgoingTape: (Episode, Podcast)?
+    /// Nothing is in the deck, so the next tape goes straight in.
+    @ObservationIgnored var tapeOut = false
+    /// Someone picked this tape. The queue moving on by itself doesn’t count.
+    @ObservationIgnored var pickedByHand = false
 
-    func choose(_ item: Episode, show: Podcast, open: Bool = true, autoplay: Bool = true) {
+    func choose(
+        _ item: Episode, show: Podcast, open: Bool = true, autoplay: Bool = true, byHand: Bool = true
+    ) {
         let current = shelf.episodes[item.id] ?? item
         if deck.episode?.id != item.id {
             if let old = deck.episode, let previous = deck.show {
                 outgoingTape = (old, colored(previous))
+            } else if byHand {
+                tapeOut = true
             }
+            pickedByHand = byHand
             let source = localAudio ?? downloads.url(for: current)
             deck.load(current, show: shelf.shows[show.id] ?? show, source: source, autoplay: autoplay)
         }
@@ -285,7 +295,9 @@ final class Session {
             try await library.changeQueue(next, legacy: legacy)
         }
         if autoplay, let first = next.first, let item = shelf.episodes[first], let show = shelf.shows[item.showID] {
-            choose(item, show: show, open: false)
+            choose(item, show: show, open: false, byHand: false)
+        } else if autoplay && playerVisible && UIApplication.shared.applicationState == .active {
+            DeckSounds.shared.play(.end)
         }
     }
 

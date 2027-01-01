@@ -1,0 +1,17 @@
+File,Duration ms,Recordist,Source page,Rights,Start s,End s,Low pass Hz,Fade out ms,Peak dBFS,Source MP3 SHA-256
+Deck/Play.wav,164,Joseph Sardin,https://bigsoundbank.com/cassette-player-play-and-pause-s0570.html,CC0 1.0,0.048,0.212,5100,38,-9,41a31e6fd28b37246536cef67ee2b66bdee05bb20714bc0146c11205570e8909
+Deck/Pause.wav,156,Joseph Sardin,https://bigsoundbank.com/cassette-player-play-and-pause-s0570.html,CC0 1.0,3.252,3.408,5200,40,-11,41a31e6fd28b37246536cef67ee2b66bdee05bb20714bc0146c11205570e8909
+Deck/Rewind.wav,162,Joseph Sardin,https://bigsoundbank.com/cassette-player-rewind-and-stop-s0566.html,CC0 1.0,0.091,0.253,5600,45,-11,61ca3fa36cbe6c7812aa50f938e1f50aab2680b3b94e07cebc65e01a840c5367
+Deck/Forward.wav,149,Joseph Sardin,https://bigsoundbank.com/cassette-player-forward-and-stop-s0568.html,CC0 1.0,0.041,0.190,5100,33,-11,caee13ab6d40201d7164cde976bbd2b33edbe67cdb45629adb02882ee4f059f7
+Deck/End.wav,224,Joseph Sardin,https://bigsoundbank.com/cassette-player-forward-and-end-s0569.html,CC0 1.0,10.523,10.747,5100,44,-11,2826bd5e7c2c6a55e0945bca94a1fe90cc32211fa176ba86a3d5d6404bfb17c6
+Casio/Play.wav,173,OneKellyOrdered,https://freesound.org/people/OneKellyOrdered/sounds/624637/,CC0 1.0,0.145,0.318,5500,25,-10,2cd6263a6612bd7848f6e884a3a4dacbb710c73a1903f450ad771c8bf90a5317
+Casio/Pause.wav,130,OneKellyOrdered,https://freesound.org/people/OneKellyOrdered/sounds/624634/,CC0 1.0,1.081,1.211,5100,25,-13,9049a8ea764d2accd93071a4a372793f2d19e51acf9223287b895da297f4a80a
+Casio/Rewind.wav,181,OneKellyOrdered,https://freesound.org/people/OneKellyOrdered/sounds/624635/,CC0 1.0,0.992,1.173,5200,25,-12,2cb6a8d5890f98aebf6aea9556870a07514b7b9af9c8371e3c73a3f629f87263
+Casio/Forward.wav,152,OneKellyOrdered,https://freesound.org/people/OneKellyOrdered/sounds/624631/,CC0 1.0,0.302,0.454,5200,25,-12,1bc8c3732657ee616d77c255c332bf449fcbccf5a22a7a32388ab953794019a2
+Mechanism/Switch.wav,140,OneKellyOrdered,https://freesound.org/people/OneKellyOrdered/sounds/624638/,CC0 1.0,1.351,1.491,4700,25,-14,0d75b9b19568f225cdc7b7069db42f2ec1c660564cbe401ac071a2b6b4a5db0f
+Mechanism/Wheel.wav,147,OneKellyOrdered,https://freesound.org/people/OneKellyOrdered/sounds/624640/,CC0 1.0,3.241,3.388,7000,25,-18,5029fb502ee0ac96766cb27ee54d8118c195714d009797dab4aba357a2883c1c
+Mechanism/Reel.wav,338,Joseph Sardin,https://bigsoundbank.com/cassette-player-forward-and-stop-s0568.html,CC0 1.0,0.334,0.672,5800,102,-22,caee13ab6d40201d7164cde976bbd2b33edbe67cdb45629adb02882ee4f059f7
+Mechanism/Release.wav,379,Poulpy2.0,https://freesound.org/people/Poulpy2.0/sounds/754858/,CC0 1.0,0.233,0.612,7100,55,-11,da4ec86e639b6e6690690ca9957486ef48ed3ba2c841fa1c01a22c0bc4e4272b
+Mechanism/Slide.wav,300,Poulpy2.0,https://freesound.org/people/Poulpy2.0/sounds/754856/,CC0 1.0,3.277,3.577,5500,69,-17,2af7d20adb5ea74c83189047cb6adbc7485e8e95bfcbd6b33cedffab7f0851d9
+Mechanism/Seat.wav,226,Poulpy2.0,https://freesound.org/people/Poulpy2.0/sounds/754856/,CC0 1.0,4.196,4.422,5700,45,-12,2af7d20adb5ea74c83189047cb6adbc7485e8e95bfcbd6b33cedffab7f0851d9
+Mechanism/Latch.wav,248,Poulpy2.0,https://freesound.org/people/Poulpy2.0/sounds/754858/,CC0 1.0,4.268,4.516,5300,62,-9,da4ec86e639b6e6690690ca9957486ef48ed3ba2c841fa1c01a22c0bc4e4272b

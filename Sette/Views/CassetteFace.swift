@@ -218,6 +218,36 @@ private struct Aperture: View {
 }
 
 /// The pack diameter changes only with the player's position. Only the two hubs need a display clock.
+/// Turns half-second progress reports into steady reels that stop exactly where they are.
+struct ReelClock: Equatable {
+    var fraction: Double
+    var since = Date.now
+    var running: Bool
+
+    func shown(at date: Date, speed: Double, duration: Double) -> Double {
+        guard running, duration > 0 else { return fraction }
+        return min(1, fraction + max(0, min(1.5, date.timeIntervalSince(since))) * speed / duration)
+    }
+
+    /// Small differences are timing noise. Ease into them while running, and ignore them once stopped.
+    mutating func hear(_ progress: Double, at date: Date, speed: Double, duration: Double) {
+        let now = shown(at: date, speed: speed, duration: duration)
+        let gap = progress - now
+        if abs(gap) * duration > 0.6 {
+            fraction = progress
+        } else {
+            fraction = running ? now + gap * 0.2 : now
+        }
+        since = date
+    }
+
+    mutating func run(_ on: Bool, at date: Date, speed: Double, duration: Double) {
+        fraction = shown(at: date, speed: speed, duration: duration)
+        since = date
+        running = on
+    }
+}
+
 private struct ReelsWindow: View {
     let scale: CGFloat
     let progress: Double
@@ -225,10 +255,11 @@ private struct ReelsWindow: View {
     let speed: Double
     let duration: Double
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var lastSample = Date.now
+    @State private var clock: ReelClock?
 
     var body: some View {
         let spinning = playing && !reduced
+        let reel = clock ?? ReelClock(fraction: progress, running: playing)
         ZStack {
             Canvas { g, size in
                 g.scaleBy(x: size.width / 478, y: size.height / 135)
@@ -238,9 +269,8 @@ private struct ReelsWindow: View {
                 g.translateBy(x: 343, y: 0)
                 Self.drawRoll(g, fill: progress)
             }
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !spinning)) { clock in
-                let elapsed = spinning ? max(0, min(1, clock.date.timeIntervalSince(lastSample))) * speed : 0
-                let fraction = min(1, progress + elapsed / duration)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !spinning)) { frame in
+                let fraction = reel.shown(at: frame.date, speed: speed, duration: duration)
                 ZStack {
                     ForEach([false, true], id: \.self) { right in
                         Hub()
@@ -250,9 +280,22 @@ private struct ReelsWindow: View {
                     }
                 }
             }
-            .onChange(of: progress) { lastSample = .now }
-            .onChange(of: playing) { lastSample = .now }
-            .onChange(of: speed) { lastSample = .now }
+            .onAppear { clock = ReelClock(fraction: progress, running: playing) }
+            .onChange(of: progress) {
+                var next = clock ?? reel
+                next.hear(progress, at: .now, speed: speed, duration: duration)
+                clock = next
+            }
+            .onChange(of: playing) {
+                var next = clock ?? reel
+                next.run(playing, at: .now, speed: speed, duration: duration)
+                clock = next
+            }
+            .onChange(of: speed) { old, _ in
+                var next = clock ?? reel
+                next.run(playing, at: .now, speed: old, duration: duration)
+                clock = next
+            }
             RegisterMarks()
         }
     }

@@ -8,7 +8,15 @@ struct TapeMotion {
 
     enum Change {
         case swap, eject
-        var duration: Double { self == .swap ? 1.31 : 0.76 }
+        /// Into an empty deck. The door waits open while the player comes up.
+        case insert
+        var duration: Double {
+            switch self {
+            case .swap: 1.31
+            case .eject: 0.76
+            case .insert: 1.08
+            }
+        }
     }
 
     private static func ease(_ phase: Double) -> Double {
@@ -30,6 +38,10 @@ struct TapeMotion {
             let door = ease((t - 0.06) / 0.34)
             let release = 0.17 * ease((t - 0.16) / 0.25) - 0.017 * ease(t / 0.09)
             return Self(open: door, lift: release + (clear - 0.153) * travel((t - 0.42) / 0.53))
+        }
+        if change == .insert {
+            // The second half of a swap, at the same pace.
+            return frame(.swap, at: 0.44 + 0.56 * max(0, (t - 0.32) / 0.68))
         }
         let door = ease(t / 0.20) * (1 - ease((t - 0.83) / 0.16))
         if t < 0.44 {
@@ -81,6 +93,8 @@ struct TapeHinge {
 /// A drag on the upright tape. Along it winds the episode, across it changes tapes.
 struct TapeStroke {
     enum Axis { case seek, change }
+    /// Anything quicker is a flick.
+    static let flick = 0.235
     let axis: Axis
     let start: TimeInterval
     let position: Double
@@ -93,7 +107,7 @@ struct TapeStroke {
 
     /// The tape runs from the top reel to the bottom one, so down is forward.
     func seek(distance: CGFloat, span: CGFloat, duration: Double, end: TimeInterval) -> Double {
-        let flick = end - start < 0.235 && abs(distance) >= 18
+        let flick = end - start < Self.flick && abs(distance) >= 18
         let shift = flick ? (distance < 0 ? -15.0 : 30.0) : duration * distance / max(1, span)
         return max(0, min(duration, position + shift))
     }

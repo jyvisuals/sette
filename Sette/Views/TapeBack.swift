@@ -50,6 +50,17 @@ struct TapeBack: View {
                     text: { NoteWriting.title(episode.displayTitle, hand: hand, size: size) }
                 )
                 .accessibilityAddTraits(.isHeader)
+                Button {
+                    model.navigate(.show(show.id))
+                } label: {
+                    Text(show.title).underline().lineLimit(2).multilineTextAlignment(.leading)
+                        .font(.custom("PatrickHand-Regular", fixedSize: writing))
+                        .foregroundStyle(Color(hex: "#1D3A86"))
+                        .frame(minHeight: 32, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open \(show.title)")
+                .accessibilityIdentifier("player.show")
                 HStack(spacing: 10) {
                     if episode.published > 0 {
                         Text(Date(timeIntervalSince1970: episode.published).formatted(.dateTime.month().day().year()))

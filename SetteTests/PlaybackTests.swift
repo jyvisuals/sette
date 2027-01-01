@@ -23,6 +23,18 @@ final class PlaybackTests: XCTestCase {
         XCTAssertGreaterThan(TapeMotion.frame(.eject, at: 1).lift, 1.4)
     }
 
+    func testFirstTapeDropsIntoAnOpenDeck() {
+        for t in [0, 0.2, 0.32] {
+            let waiting = TapeMotion.frame(.insert, at: t)
+            XCTAssertEqual(waiting.open, 1)
+            XCTAssertGreaterThan(waiting.lift, 1.4)
+            XCTAssertFalse(waiting.outgoing)
+        }
+        let closed = TapeMotion.frame(.insert, at: 1)
+        XCTAssertEqual(closed.open, 0)
+        XCTAssertEqual(closed.lift, 0, accuracy: 0.001)
+    }
+
     func testTopSurfaceStaysAttachedAndTapeLeavesTheScreen() {
         let cleared = TapeHinge(size: CGSize(width: 900, height: 528), motion: .frame(.swap, at: 0.45))
         let tail = CGPoint(x: 0, y: 505 * 0.987).applying(cleared.projection(.face))
@@ -66,6 +78,38 @@ final class PlaybackTests: XCTestCase {
             }
             XCTAssertNotEqual(TapeBox.shows(.front, at: angle), TapeBox.shows(.back, at: angle))
         }
+    }
+
+    func testReelsStopWhereTheyAre() {
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        var clock = ReelClock(fraction: 0.5, since: start, running: true)
+        // Paused 0.4 s after the last report. The player reports a hair less.
+        let pause = start.addingTimeInterval(0.4)
+        let shown = clock.shown(at: pause, speed: 1, duration: 1000)
+        XCTAssertEqual(shown, 0.5004, accuracy: 1e-9)
+        clock.hear(0.50036, at: pause, speed: 1, duration: 1000)
+        clock.run(false, at: pause, speed: 1, duration: 1000)
+        XCTAssertEqual(clock.shown(at: pause.addingTimeInterval(9), speed: 1, duration: 1000), shown, accuracy: 1e-5)
+        let held = clock.fraction
+        clock.hear(0.5003, at: pause.addingTimeInterval(1), speed: 1, duration: 1000)
+        XCTAssertEqual(clock.fraction, held)
+        clock.run(true, at: pause.addingTimeInterval(9), speed: 1, duration: 1000)
+        XCTAssertEqual(clock.shown(at: pause.addingTimeInterval(9), speed: 1, duration: 1000), held, accuracy: 1e-9)
+        // A real move lands at once.
+        clock.hear(0.7, at: pause.addingTimeInterval(10), speed: 1, duration: 1000)
+        XCTAssertEqual(clock.fraction, 0.7)
+    }
+
+    @MainActor func testEveryDeckSoundIsInTheApp() throws {
+        for cue in DeckSounds.Cue.allCases {
+            let url = try XCTUnwrap(cue.url, cue.rawValue)
+            XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: url).duration, 0.1, cue.rawValue)
+        }
+        // The change is mixed to the door animation.
+        let change = try AVAudioPlayer(contentsOf: XCTUnwrap(DeckSounds.Cue.change.url)).duration
+        XCTAssertEqual(change, TapeMotion.Change.swap.duration, accuracy: 0.2)
+        let insert = try AVAudioPlayer(contentsOf: XCTUnwrap(DeckSounds.Cue.insert.url)).duration
+        XCTAssertEqual(insert, TapeMotion.Change.insert.duration, accuracy: 0.2)
     }
 
     func testTapeWindsAlongAndChangesAcross() {
@@ -164,7 +208,28 @@ final class PlaybackTests: XCTestCase {
         deck.play()
         try await Task.sleep(for: .seconds(1.6))
         XCTAssertGreaterThan(deck.position, paused + 1)
+        // A hand on the tape: quiet, but still set to play.
+        deck.hold()
+        try await Task.sleep(for: .milliseconds(200))
+        let held = deck.position
+        try await Task.sleep(for: .milliseconds(900))
+        XCTAssertEqual(deck.position, held)
+        XCTAssertTrue(deck.playing)
+        deck.seek(to: 60)
+        deck.letGo()
+        for _ in 0..<40 where deck.position < 60.3 {
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        XCTAssertGreaterThan(deck.position, 60)
+        XCTAssertLessThan(deck.position, 68)
+        // Letting go of a paused tape leaves it paused.
         deck.pause()
+        deck.hold()
+        deck.seek(to: 20)
+        deck.letGo()
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(deck.position, 20, accuracy: 0.01)
+        XCTAssertFalse(deck.playing)
         deck.seek(to: -5)
         XCTAssertEqual(deck.position, 0)
     }

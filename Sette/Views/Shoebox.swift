@@ -98,11 +98,26 @@ struct SpeakerGrille: View {
     }
 }
 
-/// The red light is on while the tape runs.
+/// The red light is on while the tape runs, and pulses while it loads.
 struct RunningLamp: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     let lit: Bool
+    var loading = false
     var body: some View {
+        ZStack {
+            bulb(lit)
+            if loading && !reduced {
+                bulb(true).phaseAnimator([0.0, 1.0]) { light, level in
+                    light.opacity(level)
+                } animation: { _ in
+                    .easeInOut(duration: 0.55)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func bulb(_ lit: Bool) -> some View {
         Circle()
             .fill(Color(hex: lit ? "#FF4B37" : "#4A1715"))
             .frame(width: 9, height: 9)
@@ -110,7 +125,28 @@ struct RunningLamp: View {
             .padding(1).background(.white.opacity(0.2), in: Circle())
             .shadow(color: Color(hex: "#FF4632").opacity(lit ? 0.8 : 0), radius: 6)
             .animation(reduced ? nil : .easeOut(duration: 0.18), value: lit)
-            .accessibilityHidden(true)
+    }
+}
+
+/// The small black key beside the speaker.
+struct PanelKey: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        configuration.label
+            .foregroundStyle(Color(hex: "#F7EEDD"))
+            .frame(width: 46, height: 40)
+            .background {
+                shape.fill(
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(hex: "#353137"), location: 0), .init(color: Color(hex: "#1B181D"), location: 0.13),
+                            .init(color: Color(hex: "#131115"), location: 0.76), .init(color: Color(hex: "#09080A"), location: 1),
+                        ], startPoint: .top, endPoint: .bottom))
+                shape.fill(.black.opacity(configuration.isPressed ? 0.4 : 0))
+            }
+            .overlay { shape.inset(by: -0.5).stroke(.black, lineWidth: 1) }
+            .overlay { shape.inset(by: -1.5).stroke(.white.opacity(0.17), lineWidth: 1) }
+            .frame(width: 50, height: 46).contentShape(Rectangle())
     }
 }
 
