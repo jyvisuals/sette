@@ -208,7 +208,28 @@ final class PlaybackTests: XCTestCase {
         deck.play()
         try await Task.sleep(for: .seconds(1.6))
         XCTAssertGreaterThan(deck.position, paused + 1)
+        // A hand on the tape: quiet, but still set to play.
+        deck.hold()
+        try await Task.sleep(for: .milliseconds(200))
+        let held = deck.position
+        try await Task.sleep(for: .milliseconds(900))
+        XCTAssertEqual(deck.position, held)
+        XCTAssertTrue(deck.playing)
+        deck.seek(to: 60)
+        deck.letGo()
+        for _ in 0..<40 where deck.position < 60.3 {
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        XCTAssertGreaterThan(deck.position, 60)
+        XCTAssertLessThan(deck.position, 68)
+        // Letting go of a paused tape leaves it paused.
         deck.pause()
+        deck.hold()
+        deck.seek(to: 20)
+        deck.letGo()
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(deck.position, 20, accuracy: 0.01)
+        XCTAssertFalse(deck.playing)
         deck.seek(to: -5)
         XCTAssertEqual(deck.position, 0)
     }

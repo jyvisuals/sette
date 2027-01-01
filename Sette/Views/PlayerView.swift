@@ -47,6 +47,7 @@ struct PlayerView: View {
                 .onChange(of: dragging) { _, active in
                     if !active && stroke != nil { clearStroke() }
                 }
+                .onDisappear { clearStroke() }
                 .task(id: cycle?.start) {
                     guard let cycle else { return }
                     do {
@@ -348,6 +349,7 @@ struct PlayerView: View {
     private func clearStroke() {
         stroke = nil
         preview = nil
+        deck.letGo()
         DeckSounds.shared.wind(false)
     }
 
@@ -360,6 +362,7 @@ struct PlayerView: View {
                 let motion = stroke ?? TapeStroke(delta: value.translation, start: now, position: deck.position)
                 stroke = motion
                 guard motion.axis == .seek, deck.duration > 0, now - motion.start > 0.10 else { return }
+                deck.hold()
                 preview = motion.seek(
                     distance: value.translation.height, span: span, duration: deck.duration, end: now)
                 // Wait until it can’t be a flick any more.
@@ -395,11 +398,13 @@ struct PlayerView: View {
                     value: Binding(get: { min(elapsed, deck.duration) }, set: { preview = $0 }),
                     in: 0...max(1, deck.duration),
                     onEditingChanged: { active in
+                        if active { deck.hold() }
                         DeckSounds.shared.wind(active)
                         if !active, let preview {
                             deck.seek(to: preview)
                             self.preview = nil
                         }
+                        if !active { deck.letGo() }
                     }
                 )
                 .tint(Color.cream).accessibilityLabel("Position")

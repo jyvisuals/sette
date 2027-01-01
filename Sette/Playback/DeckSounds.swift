@@ -13,7 +13,8 @@ final class DeckSounds: @unchecked Sendable {
         /// Well under the voices in an episode.
         var volume: Float {
             switch self {
-            case .reel, .slide: 0.5
+            case .reel: 1  // The show is quiet while the tape is wound.
+            case .slide: 0.5
             case .wheel: 0.45
             default: 0.34
             }

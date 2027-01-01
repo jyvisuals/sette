@@ -39,6 +39,8 @@ final class Deck {
     @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
     @ObservationIgnored private var interruptionPaused = false
     @ObservationIgnored private var isSeeking = false
+    @ObservationIgnored private var held = false
+    @ObservationIgnored private var runAfterSeek = false
     @ObservationIgnored private var lastSaved = -1.0
     @ObservationIgnored private var lastNowPlaying = -1.0
     @ObservationIgnored private var source: URL?
@@ -55,6 +57,8 @@ final class Deck {
         player.replaceCurrentItem(with: nil)
         seekVersion += 1
         isSeeking = false
+        held = false
+        runAfterSeek = false
         cover = nil
         var item = incoming
         if item.completed {
@@ -126,6 +130,9 @@ final class Deck {
             seek(to: 0)
         }
         activation?.cancel()
+        // Play wins, even if the end of a drag got lost.
+        held = false
+        runAfterSeek = false
         playing = true
         waiting = true
         activation = Task { [weak self, route] in
@@ -134,28 +141,56 @@ final class Deck {
                 self?.fail()
                 return
             }
-            guard !Task.isCancelled, let self, self.playing else { return }
-            self.player.defaultRate = Float(self.speed)
-            self.player.playImmediately(atRate: Float(self.speed))
-            self.updateSystem()
+            guard !Task.isCancelled, let self else { return }
+            self.run()
         }
     }
 
     func pause() {
         activation?.cancel()
-        // Ticks are half a second apart. Keep the exact spot.
+        // Ticks are half a second apart. Keep the exact spot. Work it out first:
+        // reading the episode halfway through changing it is a crash.
         let now = player.currentTime().seconds
         if playing, !isSeeking, player.timeControlStatus == .playing, now.isFinite, now >= 0 {
-            episode?.position = duration > 0 ? min(now, duration) : now
+            let spot = duration > 0 ? min(now, duration) : now
+            episode?.position = spot
         }
         playing = false
         waiting = false
+        runAfterSeek = false
         player.pause()
         save(force: true)
         updateSystem()
     }
 
     func toggle() { playing ? pause() : play() }
+
+    /// A hand is on the tape. The show goes quiet until it lets go.
+    func hold() {
+        guard !held else { return }
+        held = true
+        player.pause()
+    }
+
+    func letGo() {
+        guard held else { return }
+        held = false
+        guard playing else { return }
+        // Start from the new spot, never with a scrap of the old one.
+        if isSeeking {
+            waiting = true
+            runAfterSeek = true
+        } else {
+            run()
+        }
+    }
+
+    private func run() {
+        guard playing, !held else { return }
+        player.defaultRate = Float(speed)
+        player.playImmediately(atRate: Float(speed))
+        updateSystem()
+    }
 
     func changeSpeed(_ rate: Double) {
         let value = min(3.0, max(0.5, (rate * 10).rounded() / 10))
@@ -186,6 +221,10 @@ final class Deck {
             Task { @MainActor [weak self] in
                 guard let self, self.seekVersion == version else { return }
                 self.isSeeking = false
+                if self.runAfterSeek {
+                    self.runAfterSeek = false
+                    self.run()
+                }
             }
         }
     }
