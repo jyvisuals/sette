@@ -180,7 +180,7 @@ import XCTest
         XCTAssertEqual(button("player.time").label, paused)
         XCTAssertEqual(button("player.notes").label, "Turn the tape back over")
         button("player.notes").tap()
-        XCTAssertTrue(notes.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(notes.wait(for: \.exists, toEqual: false, timeout: 3))
         XCTAssertTrue(button("player.tape").exists)
         button("player.show").tap()
         XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
