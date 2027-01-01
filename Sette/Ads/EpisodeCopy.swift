@@ -21,20 +21,20 @@ enum EpisodeCopy {
     }
 
     /// Stops when whoever is listening for news does.
-    static func make(from feed: URL, id: String) -> AsyncStream<News> {
+    static func make(from feed: URL, id: String, stated: Double) -> AsyncStream<News> {
         AsyncStream { tell in
             guard let name = name(id) else { return tell.finish() }
             prune()
             Fetch(
                 part: folder.appendingPathComponent(name + "-" + UUID().uuidString.prefix(6) + ".part"),
-                whole: folder.appendingPathComponent(name + ".mp3"), tell: tell
+                whole: folder.appendingPathComponent(name + ".mp3"), stated: stated, tell: tell
             ).start(feed)
         }
     }
 
-    static func ads(in file: URL) async -> (breaks: [AdBreak], length: Double)? {
+    static func ads(in file: URL, stated: Double) async -> (breaks: [AdBreak], length: Double)? {
         await Task.detached(priority: .userInitiated) {
-            Splices.read(file).map { ($0.breaks(), $0.duration) }
+            Splices.read(file).map { ($0.breaks(stated: stated), $0.duration) }
         }.value
     }
 
@@ -60,6 +60,7 @@ private final class Fetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
     // Everything that changes is only touched on the session’s own queue.
     private let part: URL
     private let whole: URL
+    private let stated: Double
     private let tell: AsyncStream<EpisodeCopy.News>.Continuation
     private var handle: FileHandle?
     private var address: URL?
@@ -68,9 +69,10 @@ private final class Fetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
     private var nextLook: Int64 = 3_000_000
     private var tries = 0
 
-    init(part: URL, whole: URL, tell: AsyncStream<EpisodeCopy.News>.Continuation) {
+    init(part: URL, whole: URL, stated: Double, tell: AsyncStream<EpisodeCopy.News>.Continuation) {
         self.part = part
         self.whole = whole
+        self.stated = stated
         self.tell = tell
     }
 
@@ -140,7 +142,7 @@ private final class Fetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
             try? files.removeItem(at: whole)
             if (try? files.moveItem(at: part, to: whole)) != nil {
                 let splices = Splices.read(whole)
-                tell.yield(.whole(whole, splices?.breaks() ?? [], length: splices?.duration))
+                tell.yield(.whole(whole, splices?.breaks(stated: stated) ?? [], length: splices?.duration))
             }
         } else {
             try? files.removeItem(at: part)

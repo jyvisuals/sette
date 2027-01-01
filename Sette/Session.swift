@@ -259,7 +259,7 @@ final class Session {
         if let file = localAudio ?? downloads.file(for: episode) ?? EpisodeCopy.file(episode.id) {
             deck.load(episode, show: show, source: file, autoplay: autoplay)
             adSearch = Task { [deck] in
-                guard let ads = await EpisodeCopy.ads(in: file), !Task.isCancelled else { return }
+                guard let ads = await EpisodeCopy.ads(in: file, stated: episode.saidLength), !Task.isCancelled else { return }
                 deck.setAds(ads.breaks, length: ads.length, for: episode.id)
             }
             return
@@ -288,7 +288,7 @@ final class Session {
             }
             defer { patience.cancel() }
             var together = false
-            for await news in EpisodeCopy.make(from: feed, id: id) {
+            for await news in EpisodeCopy.make(from: feed, id: id, stated: episode.saidLength) {
                 switch news {
                 case .address(let address): together = deck.supply(address, spare: feed, for: id)
                 case .soFar(let breaks):

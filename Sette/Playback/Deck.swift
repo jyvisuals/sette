@@ -317,6 +317,7 @@ final class Deck {
     func seek(to second: Double, save shouldSave: Bool = true) {
         guard episode != nil, second.isFinite else { return }
         fromTheTop = false
+        if let skipped, abs(second - skipped.end) > 60 { self.skipped = nil }
         var spot = duration > 0 ? min(max(0, second), duration) : max(0, second)
         // Land in the show, on the side the listener was heading for.
         if let ad = ads.first(where: { $0.start <= spot && spot < $0.end }) {
@@ -531,6 +532,7 @@ final class Deck {
         episode = item
         playing = false
         waiting = false
+        skipped = nil
         updateSystem()
         onEnd?(item, wasPlaying)
     }

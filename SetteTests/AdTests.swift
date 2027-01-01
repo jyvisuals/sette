@@ -121,6 +121,18 @@ final class AdTests: XCTestCase {
         XCTAssertEqual(found.breaks(), [])
     }
 
+    func testTheStatedLengthSettlesUnclearEnds() throws {
+        let found = try splices(ad(97) + ad(60) + ad(1200) + ad(9))
+        XCTAssertEqual(found.roles(), [.unsure, .unsure, .show, .unsure])
+        // The long piece is the whole show.
+        XCTAssertEqual(found.roles(stated: 1200), [.ad, .ad, .show, .ad])
+        // A cold open makes up the difference.
+        XCTAssertEqual(found.roles(stated: 1297), [.show, .ad, .show, .ad])
+        check(found.breaks(stated: 1297), [(97, 157), (1357, 1366)])
+        // Nothing adds up, so nothing gets skipped.
+        XCTAssertEqual(found.breaks(stated: 1250), [])
+    }
+
     func testFileThatIsStillArriving() throws {
         var show = Encoder()
         let start = show.frames(200)

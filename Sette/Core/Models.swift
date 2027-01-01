@@ -111,6 +111,11 @@ struct Episode: Identifiable, Hashable, Sendable {
     var guest = ""
     var guid = ""
     var breakYears = 0
+    /// How long the feed says it is, which is usually the show without its ads.
+    var stated = 0.0
+
+    /// Until it has been played, its length is still the one that came with the feed.
+    var saidLength: Double { stated > 0 ? stated : played == 0 ? duration : 0 }
 
     var fraction: Double { completed ? 1 : (duration > 0 ? min(1, max(0, position / duration)) : 0) }
 

@@ -10,9 +10,9 @@ struct AdBreak: Hashable, Sendable {
 extension Splices {
     enum Role { case show, ad, unsure }
 
-    /// What each piece is, going only by how the file was put together.
-    /// The last piece of a file that is still arriving can’t be judged yet.
-    func roles(whole: Bool = true) -> [Role] {
+    /// What each piece is, going by how the file was put together, and by how long the feed
+    /// says the show is. The last piece of a file that is still arriving can’t be judged yet.
+    func roles(whole: Bool = true, stated: Double = 0) -> [Role] {
         var roles = Array(repeating: Role.unsure, count: pieces.count)
         guard let longest = pieces.max(by: { $0.length < $1.length }), longest.length >= 180 else { return roles }
         let main = longest.maker
@@ -39,12 +39,31 @@ extension Splices {
             for n in 0..<first { roles[n] = added(pieces[n]) }
         }
         for n in pieces.indices.dropFirst(last + 1) where whole { roles[n] = added(pieces[n]) }
+        if whole && stated > 0 { settle(&roles, stated: stated) }
         return roles
     }
 
-    func breaks(whole: Bool = true) -> [AdBreak] {
+    /// Feeds mostly give the length of a show without its ads. Deal out the unsure pieces so that it adds up.
+    private func settle(_ roles: inout [Role], stated: Double) {
+        let open = pieces.indices.filter { roles[$0] == .unsure }
+        guard (1...8).contains(open.count) else { return }
+        let show = pieces.indices.filter { roles[$0] == .show }.reduce(0) { $0 + pieces[$1].length }
+        if show > stated - 2 {
+            // It’s all there already.
+            for n in open { roles[n] = .ad }
+            return
+        }
+        for choice in 1..<(1 << open.count) {
+            let kept = open.indices.filter { choice >> $0 & 1 == 1 }.map { open[$0] }
+            guard abs(show + kept.reduce(0) { $0 + pieces[$1].length } - stated) < 2 else { continue }
+            for n in open { roles[n] = kept.contains(n) ? .show : .ad }
+            return
+        }
+    }
+
+    func breaks(whole: Bool = true, stated: Double = 0) -> [AdBreak] {
         var breaks: [AdBreak] = []
-        for (piece, role) in zip(pieces, roles(whole: whole)) where role == .ad {
+        for (piece, role) in zip(pieces, roles(whole: whole, stated: stated)) where role == .ad {
             if let last = breaks.last, piece.start - last.end < 1 {
                 breaks[breaks.count - 1].end = piece.end
             } else {

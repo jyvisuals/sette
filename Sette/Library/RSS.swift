@@ -160,7 +160,9 @@ final class RSSParser: NSObject, XMLParserDelegate {
             case "title" where item?.title.isEmpty == true: item?.title = String(value.prefix(2048))
             case "pubdate", "published", "dc:date", "updated":
                 if item?.published == 0 { item?.published = date(value)?.timeIntervalSince1970 ?? 0 }
-            case "itunes:duration", "duration": item?.duration = Self.duration(value)
+            case "itunes:duration", "duration":
+                item?.duration = Self.duration(value)
+                item?.stated = item?.duration ?? 0
             case "guid", "id": item?.guid = String(value.prefix(4096))
             case "description", "content:encoded", "itunes:summary", "summary", "content":
                 if value.utf8.count > (item?.notes.utf8.count ?? 0) { item?.notes = String(value.prefix(65_536)) }

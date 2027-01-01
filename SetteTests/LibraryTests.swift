@@ -119,6 +119,7 @@ final class LibraryTests: XCTestCase {
             let old = try Database(at: file)
             try old.prepareSchema()
             try old.execute("ALTER TABLE shows DROP COLUMN coverColor")
+            try old.execute("ALTER TABLE episodes DROP COLUMN stated")
             try old.execute("INSERT INTO shows(id,title,color,subscribed) VALUES('a','Garden','#F44336',1)")
         }
         let library = Library(at: root)
@@ -128,6 +129,14 @@ final class LibraryTests: XCTestCase {
         let after = try await library.snapshot()
         XCTAssertEqual(after.shows["a"]?.coverColor, "#3366CC")
         XCTAssertEqual(after.shows["a"]?.color, "#F44336")
+        // The length a feed gives outlasts the one the player measures.
+        var item = Episode(id: "e", showID: "a", title: "A walk", published: 1, duration: 600, stated: 600)
+        try await library.insertEpisode(item)
+        item.duration = 690
+        try await library.saveProgress(item)
+        let kept = try await library.episode("e")
+        XCTAssertEqual(kept?.stated, 600)
+        XCTAssertEqual(kept?.duration, 690)
     }
 
     func testFeedLinkingNeedsSharedEpisodes() {
@@ -204,6 +213,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(item.guest, "Celia Lane")
         XCTAssertGreaterThan(item.published, 0)
         XCTAssertEqual(item.duration, 3723)
+        XCTAssertEqual(item.stated, 3723)
         XCTAssertEqual(Notes.plain(item.notes), "A & B\nMap https://example.org")
         XCTAssertNil(URL.podcast("file:///etc/passwd"))
         XCTAssertNil(URL.podcast("https://name:password@example.org/feed"))
