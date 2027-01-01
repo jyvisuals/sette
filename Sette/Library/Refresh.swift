@@ -1,0 +1,160 @@
+import Foundation
+
+extension Library {
+    struct KnownItem {
+        var id: String
+        var title: String
+        var date: Double
+        var guid: String
+        var audio: String
+    }
+
+    func refresh(_ show: Podcast) async throws -> Int {
+        let validators = try connection().fetch("SELECT etag,modified FROM shows WHERE id=?", [.text(show.id)]) {
+            ($0.string(0), $0.string(1))
+        }.first
+        let document = try await PodcastNetwork.fetch(
+            show.feed, id: show.id, etag: validators?.0 ?? "", modified: validators?.1 ?? "")
+        if let document {
+            return try merge(document, into: show.id)
+        }
+        try connection().execute(
+            "UPDATE shows SET refreshed=? WHERE id=?", [.real(Date.now.timeIntervalSince1970), .text(show.id)])
+        return 0
+    }
+
+    /// Resolve title changes and redirects without changing the identity of imported episodes.
+    @discardableResult
+    func merge(_ document: FeedDocument, into target: String, subscribe: Bool = false) throws -> Int {
+        let db = try connection()
+        return try db.transaction {
+            var incoming = document.show
+            let previous = try db.fetch("SELECT latest,feed FROM shows WHERE id=?", [.text(target)]) {
+                ($0.double(0), $0.string(1))
+            }.first
+            if previous == nil {
+                incoming.subscribed = subscribe
+                try insertShow(incoming)
+            }
+            let values = try db.fetch(
+                "SELECT id,title,published,guid,audio FROM episodes WHERE show=?", [.text(target)]
+            ) {
+                KnownItem(
+                    id: $0.string(0), title: $0.string(1), date: $0.double(2), guid: $0.string(3), audio: $0.string(4))
+            }
+            var guids: [String: String] = [:]
+            var audio: [String: String] = [:]
+            var titles: [String: [KnownItem]] = [:]
+            for item in values {
+                if !item.guid.isEmpty { guids[item.guid] = item.id }
+                if !item.audio.isEmpty { audio[item.audio] = item.id }
+                titles[item.title.lowercased(), default: []].append(item)
+            }
+            let people = try db.fetch("SELECT name FROM followed") { $0.string(0) }
+            var added = 0
+            let last = previous?.0 ?? 0
+            let latest = max(last, document.show.lastPublished)
+            for var item in document.episodes {
+                let title = item.title.lowercased()
+                if item.guest.isEmpty {
+                    item.guest = people.first { title.contains($0.lowercased()) } ?? ""
+                }
+                let byTitle = titles[title]?.first { abs($0.date - item.published) < 36 * 3600 }?.id
+                if let existing = guids[item.guid] ?? audio[item.audio] ?? byTitle {
+                    try db.execute(
+                        """
+                        UPDATE episodes SET audio=?,
+                          notes=CASE WHEN length(coalesce(notes,''))<length(?) THEN ? ELSE notes END,
+                          guid=coalesce(nullif(?,''),guid), link=coalesce(nullif(?,''),link),
+                          guest=coalesce(nullif(?,''),guest), duration=CASE WHEN duration=0 THEN ? ELSE duration END
+                        WHERE id=?
+                        """,
+                        [
+                            .text(item.audio), .text(item.notes), .text(item.notes), .text(item.guid),
+                            .text(item.link), .text(item.guest), .real(item.duration), .text(existing),
+                        ])
+                    continue
+                }
+                item.showID = target
+                // A feed can contain years of back catalog. Don't flood the Feed on first sync.
+                item.archived = (last > 0 && item.published < last - .day) || (last == 0 && added >= 20)
+                if last > 0 && item.published == latest && latest - last >= 365 * .day {
+                    item.breakYears = Int((latest - last) / (365 * .day))
+                }
+                try insertEpisode(item)
+                if !item.archived { added += 1 }
+                if !item.guid.isEmpty { guids[item.guid] = item.id }
+                if !item.audio.isEmpty { audio[item.audio] = item.id }
+            }
+            try db.execute(
+                """
+                UPDATE shows SET feed=?, artwork=coalesce(nullif(?,''),artwork),
+                 latest=?, refreshed=?, etag=?, modified=?, subscribed=CASE WHEN ? THEN 1 ELSE subscribed END WHERE id=?
+                """,
+                [
+                    .text(incoming.feed), .text(incoming.artwork), .real(latest), .real(Date.now.timeIntervalSince1970),
+                    .text(document.etag), .text(document.modified), .flag(subscribe), .text(target),
+                ])
+            return added
+        }
+    }
+
+    func insertShow(_ show: Podcast) throws {
+        try connection().execute(
+            """
+            INSERT OR IGNORE INTO shows (id,title,author,category,color,background,feed,artwork,
+              subscribed,added,favorite,deep,speed,intro,latest) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            [
+                .text(show.id), .text(show.title), .text(show.author), .text(show.category),
+                .text(show.color), .text(show.background), .text(show.feed), .text(show.artwork),
+                .flag(show.subscribed), .real(show.added), .flag(show.favorite), .flag(show.deep),
+                .real(show.speed), .int(show.intro), .real(show.lastPublished),
+            ])
+    }
+
+    func insertEpisode(_ item: Episode) throws {
+        try connection().execute(
+            """
+            INSERT OR IGNORE INTO episodes (\(Self.episodeColumns)) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            [
+                .text(item.id), .text(item.showID), .text(item.title), .real(item.published), .real(item.duration),
+                .real(item.position), .real(item.played), .flag(item.completed), .flag(item.archived),
+                .flag(item.removed),
+                .flag(item.sample), .text(item.audio), .text(item.notes), .text(item.link),
+                item.guest.isEmpty ? .null : .text(item.guest),
+                .text(item.guid), .int(item.breakYears),
+            ])
+    }
+
+    func subscribe(_ feed: String, linking target: String? = nil) async throws -> String {
+        guard var document = try await PodcastNetwork.fetch(feed) else { throw LibraryError.invalidFeed }
+        let db = try connection()
+        let match = try db.fetch(
+            """
+            SELECT id FROM shows WHERE feed=? OR (lower(title)=lower(?) AND lower(author)=lower(?) AND ?!='')
+            ORDER BY subscribed DESC LIMIT 1
+            """,
+            [
+                .text(document.show.feed), .text(document.show.title),
+                .text(document.show.author), .text(document.show.author),
+            ]
+        ) { $0.string(0) }.first
+        let id = target ?? match ?? document.show.id
+        let colors = ["#DC8666", "#7894EA", "#D68095", "#70B99C", "#DBB568", "#9E8AE0"]
+        let shade = document.show.title.utf8.reduce(0) { ($0 + Int($1)) % colors.count }
+        document.show.color = colors[shade]
+        let defaultSpeed = UserDefaults.standard.double(forKey: "newShowSpeed")
+        if (0.5...3.0).contains(defaultSpeed) { document.show.speed = defaultSpeed }
+        if target == nil && match != nil {
+            let subscribed = try db.count("SELECT subscribed FROM shows WHERE id=?", [.text(id)])
+            if subscribed == 0 {
+                try db.execute(
+                    "UPDATE shows SET added=? WHERE id=?", [.real(Date.now.timeIntervalSince1970), .text(id)])
+            }
+        }
+        try merge(document, into: id, subscribe: true)
+        return id
+    }
+}

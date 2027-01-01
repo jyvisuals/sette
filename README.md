@@ -1,0 +1,50 @@
+# Sette
+
+An iPhone podcast player with a ranked Feed, a time and mood filter, and cassette-inspired playback controls. Built in SwiftUI, SQLite, and AVFoundation. Requires iOS 17 or later.
+
+## Run
+
+Open `Sette.xcodeproj` in Xcode, choose the shared **Sette** scheme and an iPhone simulator, then run. Xcode resolves the pinned ZIPFoundation dependency. To run on your own device, choose a signing team and a bundle ID you control.
+
+The checked-in project is ready to use. If you change targets or add source files outside Xcode, update `project.yml` and run `xcodegen generate` with XcodeGen 2.49 or later.
+
+## Bring in a library
+
+- Tap **Import history** and select a Pocket Casts database export ZIP or a private `.sette` file. You can also open a `.sette` file from Files.
+- To add a show, search Apple Podcasts or paste its HTTPS RSS address. The library menu is in **Feed → Shows**.
+- A Pocket Casts database export contains episode links, but can omit the RSS addresses needed to get new releases. Link a feed from its show page or prepare an enriched library on a Mac.
+- Imports merge episodes by ID. Reimporting preserves Sette playback progress and queue edits. The existing Up Next queue comes in folded on a fresh library. Sette does not sign in to or sync changes back to Pocket Casts.
+
+## Listen
+
+Tap the artwork or show name to open a show. Tap an episode to play it. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold for downloads and other actions. Pull down on Feed to refresh active shows, or refresh all linked subscriptions in the Shows menu.
+
+The color on the player recedes as the episode plays. Drag down to seek ahead, up to rewind, or tap time remaining for the scrubber. The wide chevron reveals scrollable show notes. Eject returns to Feed with playback and the queue intact.
+
+Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. **Try it** saves one episode without following the show. **Skip** dismisses it.
+
+## Optional private conversion
+
+Use Python 3.10 or later. The converter requires no network connection or third-party Python packages.
+
+```sh
+python3 Tools/prepare_library.py "/path/to/export.zip" "$HOME/Library.sette"
+```
+
+To match RSS addresses locally, append `--index "/path/to/podcastindex_feeds.db"` using the unpacked [Podcast Index public catalog](https://github.com/Podcastindex-org/database). The optional `--deep "/path/to/shows.txt"` accepts one show name per line. Ambiguous feed matches remain unlinked.
+
+The converter reads a copy of the SQLite database and its write-ahead log. It exports selected podcast, episode, and queue fields. The output is a ZIP container and **is not encrypted**. It can include private audio links and listening history. Keep it and the original export out of source control and app bundles.
+
+## Privacy and network use
+
+Listening history, favorites, and recommendations are stored or computed on the device. Sette has no analytics SDK, ad network, account server, or cloud-based recommendation service. Searches send the entered text to Apple. RSS, playback, downloads, artwork, and Discover contact publishers and their hosting providers directly. Publishers can see the network requests they receive.
+
+## Verification
+
+Use **Product → Test** on an iPhone simulator. Tests use fabricated records and silent audio. Device archives exclude the simulator fixtures. The tests exercise date and listening cutoffs, sorting, refresh and reimport, queue edits, playback controls, background playback, and navigation.
+
+## Dependencies and data
+
+- [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) reads backup archives. Its [MIT license](Sette/ZIPFoundation-LICENSE.txt) is included in the app.
+- Public feed references in `Sette/Directory.json` were selected from the [Podcast Index catalog](https://github.com/Podcastindex-org/database). Episode text and artwork are loaded from publishers.
+- Sette is an independent app. Pocket Casts is referenced for backup compatibility.

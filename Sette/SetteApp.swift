@@ -1,0 +1,205 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension UTType {
+    static let setteLibrary = UTType(exportedAs: "com.jyvisuals.sette.library", conformingTo: .archive)
+}
+
+@main
+struct SetteApp: App {
+    @State private var model = Session()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .preferredColorScheme(.dark)
+                .tint(Color.cream)
+                .environment(model)
+                .task { await model.start() }
+                .onOpenURL { url in
+                    guard url.isFileURL, url.pathExtension.lowercased() == "sette" else { return }
+                    Task { await model.importLibrary(url) }
+                }
+                .onChange(of: phase) { _, state in
+                    if state == .background { model.deck.save(force: true) }
+                    if state == .active && model.ready { Task { await model.reload() } }
+                }
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(Session.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(spacing: 0) {
+            NavigationStack(path: $model.path) {
+                Group {
+                    if !model.ready {
+                        ProgressView().tint(Color.cream)
+                    } else {
+                        switch model.page {
+                        case .feed: FeedView()
+                        case .filter: FilterView()
+                        case .discover: DiscoverView()
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.backgroundInk.ignoresSafeArea())
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: Destination.self) { destination in
+                    DetailScreen(destination: destination)
+                }
+            }
+            .overlay(alignment: .bottom) { FeedbackView() }
+            if model.deck.episode != nil { MiniPlayer() }
+            TabStrip()
+        }
+        .foregroundStyle(Color.paper)
+        .background(Color.backgroundInk.ignoresSafeArea())
+        .overlay {
+            if model.importing {
+                ZStack {
+                    Color.black.opacity(0.54).ignoresSafeArea()
+                    VStack(spacing: 18) {
+                        ProgressView().tint(Color.cream)
+                        Text("Opening your library…").font(.headline)
+                    }
+                    .padding(30).background(Color.shell, in: RoundedRectangle(cornerRadius: 24))
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $model.playerVisible, onDismiss: { model.playerPath = [] }) {
+            NavigationStack(path: $model.playerPath) {
+                PlayerView()
+                    .toolbar(.hidden, for: .navigationBar)
+                    .navigationDestination(for: Destination.self) { DetailScreen(destination: $0) }
+            }
+            .foregroundStyle(Color.paper)
+            .tint(Color.cream)
+            .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $model.addingShow, onDismiss: { model.linkingShow = nil }) {
+            AddShowView(linking: model.linkingShow)
+        }
+        .fileImporter(isPresented: $model.showImporter, allowedContentTypes: [.setteLibrary, .zip]) { result in
+            switch result {
+            case .success(let url): Task { await model.importLibrary(url) }
+            case .failure: model.importError = "Couldn’t read that file. Choose it again in Files."
+            }
+        }
+        .alert(
+            "Library",
+            isPresented: Binding(get: { model.importError != nil }, set: { if !$0 { model.importError = nil } })
+        ) {
+            Button("OK") { model.importError = nil }
+        } message: {
+            Text(model.importError ?? "")
+        }
+        .transaction { t in
+            if reduce {
+                t.animation = nil
+                t.disablesAnimations = true
+            }
+        }
+    }
+}
+
+private struct TabStrip: View {
+    @Environment(Session.self) var model
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Page.allCases) { page in
+                let selected = model.page == page
+                Button {
+                    model.setPage(page)
+                } label: {
+                    VStack(spacing: 4) {
+                        Group {
+                            switch page {
+                            case .feed: CassetteGlyph()
+                            case .filter: Image(systemName: "slider.horizontal.3")
+                            case .discover: Image(systemName: "safari")
+                            }
+                        }
+                        .font(.system(size: 20, weight: .medium))
+                        .frame(height: 22)
+                        Text(page.name).font(.caption.weight(selected ? .bold : .medium))
+                    }
+                    .foregroundStyle(selected ? Color.cream : Color.quieter)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tab." + page.name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.top, 4)
+        .background(Color.backgroundInk)
+        .overlay(alignment: .top) { Color.separator.frame(height: 0.5) }
+    }
+}
+
+struct FeedbackView: View {
+    @Environment(Session.self) var model
+    @Environment(\.accessibilityReduceMotion) var reduced
+    var body: some View {
+        if let feedback = model.feedback {
+            HStack(spacing: 14) {
+                Text(feedback.message).font(.subheadline.weight(.medium)).lineLimit(3)
+                Spacer(minLength: 4)
+                if feedback.undo != nil {
+                    Button(action: model.undo) {
+                        HStack(spacing: 8) {
+                            TimelineView(.animation(minimumInterval: 1 / 20, paused: reduced)) { context in
+                                let fraction = 1 - max(0, min(1, context.date.timeIntervalSince(feedback.created) / 6))
+                                Circle().trim(from: 0, to: reduced ? 1 : fraction).stroke(lineWidth: 2).rotationEffect(
+                                    .degrees(-90))
+                            }.frame(width: 13, height: 13)
+                            Text("Undo").font(.subheadline.bold())
+                        }.foregroundStyle(Color.cream).frame(minHeight: 44)
+                    }.buttonStyle(.plain)
+                }
+            }
+            .id(feedback.id)
+            .padding(.horizontal, 16).frame(minHeight: 50)
+            .background(Color(hex: "#49414F"), in: RoundedRectangle(cornerRadius: 15))
+            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+            .padding(.horizontal, 14).padding(.bottom, 8)
+            .transition(.opacity)
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: feedback.message) }
+        }
+    }
+}
+
+struct DetailScreen: View {
+    let destination: Destination
+    var body: some View {
+        Group {
+            switch destination {
+            case .show(let id): ShowView(id: id)
+            case .guest(let person): GuestView(person: person)
+            case .preview(let id): PreviewView(id: id)
+            case .downloads: DownloadsView()
+            }
+        }
+        .background(Color.backgroundInk.ignoresSafeArea())
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(Color.backgroundInk, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+#if targetEnvironment(simulator)
+    enum SimulatorInput {
+        static var backup: URL? {
+            guard ProcessInfo.processInfo.arguments.contains("-import-local") else { return nil }
+            return URL.documentsDirectory.appendingPathComponent("Import.sette")
+        }
+    }
+#endif

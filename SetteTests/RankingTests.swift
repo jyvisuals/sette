@@ -1,0 +1,161 @@
+import XCTest
+
+@testable import Sette
+
+final class RankingTests: XCTestCase {
+    let now = 1_800_000_000.0
+
+    func show(_ id: String, score: Double = 1, favorite: Bool = false) -> Podcast {
+        var result = Podcast(id: id, title: id, added: now - 200 * .day, favorite: favorite)
+        result.stats = ListeningStats(
+            lastPlayed: now - 4 * .day, lifetime: score * 3600, recent: score * 3600, starts: 4, finishes: 4, listens: 4
+        )
+        return result
+    }
+
+    func episode(_ id: String, show: String = "a", age: Double = 0, title: String? = nil) -> Episode {
+        Episode(id: id, showID: show, title: title ?? id, published: now - age, duration: 3600)
+    }
+
+    func makeShelf(_ episodes: [Episode], shows: [Podcast], next: [String] = []) -> Shelf {
+        Shelf(
+            shows: Dictionary(uniqueKeysWithValues: shows.map { ($0.id, $0) }),
+            episodes: Dictionary(uniqueKeysWithValues: episodes.map { ($0.id, $0) }), next: next)
+    }
+
+    func testExactDatesAndNoDuplication() {
+        var resume = episode("resume")
+        resume.position = 900
+        resume.played = now
+        var queued = episode("q")
+        queued.position = 900
+        var done = episode("done")
+        done.completed = true
+        var hidden = episode("hidden")
+        hidden.removed = true
+        var archived = episode("archived")
+        archived.archived = true
+        let shelf = makeShelf(
+            [
+                done, hidden, archived, resume, queued, episode("a", age: 7 * .day - 1),
+                episode("b", age: 7 * .day), episode("c", age: 30 * .day - 1),
+                episode("d", age: 30 * .day),
+            ], shows: [show("a")], next: ["q"])
+        let result = Ranking.feed(shelf, now: now)
+        XCTAssertEqual(result.map(\.id), [.next, .resume, .week, .month, .older])
+        XCTAssertEqual(result.map { $0.visible.map(\.id) }, [["q"], ["resume"], ["a"], ["b", "c"], ["d"]])
+    }
+
+    func testOrderingAndTwoPerShow() {
+        let shelf = makeShelf(
+            [
+                episode("a1", age: 1), episode("a2", age: 2), episode("a3", age: 3), episode("a4", age: 4),
+                episode("b1", show: "b"), episode("b2", show: "b", title: "Encore: First Light"),
+                episode("c", show: "c"),
+            ], shows: [show("a", score: 10), show("b", score: 4, favorite: true), show("c", score: 5)])
+        let rows = Ranking.feed(shelf, now: now).first?.visible ?? []
+        XCTAssertEqual(rows.map(\.id), ["b1", "a1", "a2", "c", "b2"])
+        XCTAssertEqual(rows.first(where: { $0.id == "a2" })?.more, 2)
+        XCTAssertEqual(rows.last?.episode.displayTitle, "First Light")
+        XCTAssertEqual(rows.last?.episode.title, "Encore: First Light")
+        var manual = shelf
+        manual.shows["c"]?.rank = 0
+        XCTAssertEqual(Ranking.feed(manual, now: now).first?.visible.map(\.id), ["b1", "c", "a1", "a2", "b2"])
+    }
+
+    func testSleepingAndComeback() {
+        var asleep = show("a")
+        asleep.stats.lastPlayed = now - 180 * .day
+        XCTAssertTrue(asleep.asleep(at: now))
+        var returned = episode("new")
+        returned.breakYears = 2
+        let quiet = episode("quiet")
+        var shelf = makeShelf([quiet, returned], shows: [asleep])
+        XCTAssertEqual(Ranking.feed(shelf, now: now).first?.visible.map(\.id), ["new"])
+        XCTAssertEqual(Ranking.feed(shelf, now: now).first?.folded.map(\.id), ["quiet"])
+        shelf.shows["a"]?.stats.lastPlayed = now
+        XCTAssertEqual(Ranking.feed(shelf, now: now).first?.visible.count, 2)
+        let new = Podcast(id: "trying", title: "New", added: now - 5)
+        XCTAssertTrue(new.trying(at: now))
+        XCTAssertFalse(new.asleep(at: now))
+    }
+
+    func testStatsAndTrends() {
+        var stats = ListeningStats()
+        stats.record(duration: 3600, position: 0, completed: true, date: now, now: now)
+        stats.record(duration: 6000, position: 1900, completed: false, date: now, now: now)
+        stats.record(duration: 2000, position: 1600, completed: false, date: now - 60 * .day, now: now)
+        stats.record(duration: 3600, position: 50, completed: false, date: now, now: now)
+        XCTAssertEqual(stats.listens, 2)
+        XCTAssertEqual(stats.starts, 3)
+        XCTAssertEqual(stats.finishes, 1)
+        XCTAssertEqual(stats.lifetime, 7150)
+        XCTAssertEqual(stats.score, 7150 / 3600 / 3, accuracy: 0.0001)
+        XCTAssertEqual(stats.trend, "arrow.up.right")
+    }
+
+    func testThresholdAfterSpeedChangeAndQueuePrecedence() {
+        let e = (0...6).map { i in
+            Episode(
+                id: String(i), showID: "a", title: "Chapter", published: now, duration: 1500,
+                position: i > 3 ? 1320 : 800, played: now - Double(i))
+        }
+        var shelf = makeShelf(e, shows: [show("a")])
+        XCTAssertEqual(Ranking.feed(shelf, now: now).first?.folded.count, 3)
+        shelf.shows["a"]?.speed = 1.1
+        XCTAssertEqual(Ranking.feed(shelf, now: now).first?.folded.count, 0)
+        shelf.next = ["6"]
+        XCTAssertEqual(Ranking.feed(shelf, now: now).first?.visible.map(\.id), ["6"])
+    }
+
+    func testPillsAndReruns() {
+        for length in [5, 29, 30, 31, 60, 127] {
+            let values = Episode.pills(for: Double(length * 60))
+            XCTAssertEqual(values.count, (length + 29) / 30)
+            XCTAssertTrue(values.allSatisfy { $0 > 0 && $0 <= 1 })
+        }
+        XCTAssertEqual(episode("a", title: "From the Vault: The Basin").displayTitle, "The Basin")
+        XCTAssertEqual(episode("a", title: "The Basin [Re-Run]").displayTitle, "The Basin")
+        XCTAssertFalse(episode("a", title: "Best of luck").isRerun)
+    }
+
+    func testFilterPhrasesAndDistinctShows() {
+        XCTAssertEqual(ListeningFilter("thirty minutes, light"), ListeningFilter(minutes: 30, mood: .easy))
+        XCTAssertEqual(ListeningFilter("an hour, something serious"), ListeningFilter(minutes: 60, mood: .deep))
+        XCTAssertEqual(ListeningFilter("1 hour"), ListeningFilter(minutes: 60))
+        XCTAssertEqual(ListeningFilter("1h30"), ListeningFilter(minutes: 90))
+        XCTAssertEqual(ListeningFilter("1 hour 30 minutes"), ListeningFilter(minutes: 90))
+        XCTAssertEqual(ListeningFilter(""), ListeningFilter())
+        XCTAssertEqual(ListeningFilter("huh?"), ListeningFilter())
+        var a = episode("a")
+        a.position = 1800
+        var b = episode("b", show: "b")
+        b.position = 1500
+        var c = episode("c", show: "c")
+        c.position = 1499
+        let alsoA = Episode(id: "a2", showID: "a", title: "A", published: now, duration: 1810)
+        let shelf = makeShelf([a, b, c, alsoA], shows: [show("a"), show("b"), show("c")])
+        XCTAssertEqual(ListeningFilter("30 minutes").results(shelf, now: now).map(\.id), ["a", "b"])
+    }
+
+    func testSwipeThresholdsAndDiscoverParity() {
+        let normal = { SwipeChoice.choice(distance: $0, queued: false, empty: false, suggestion: false) }
+        XCTAssertNil(normal(0.24))
+        XCTAssertEqual(normal(0.25), .top)
+        XCTAssertEqual(normal(0.55), .top)
+        XCTAssertEqual(normal(0.56), .last)
+        XCTAssertEqual(normal(-0.35), .remove)
+        for distance in [0.26, 0.55, 0.75, 1] {
+            XCTAssertEqual(SwipeChoice.choice(distance: distance, queued: false, empty: true, suggestion: true), .tryIt)
+        }
+        XCTAssertEqual(SwipeChoice.choice(distance: -0.8, queued: false, empty: true, suggestion: true), .skip)
+        XCTAssertEqual(SwipeChoice.choice(distance: -0.8, queued: true, empty: false, suggestion: false), .unqueue)
+    }
+
+    func testWheelDetentsAndLimits() {
+        XCTAssertEqual(SpeedWheel.rate(from: 1, displacement: 14), 1.1)
+        XCTAssertEqual(SpeedWheel.rate(from: 1, displacement: -14), 0.9)
+        XCTAssertEqual(SpeedWheel.rate(from: 1, displacement: -150), 0.5)
+        XCTAssertEqual(SpeedWheel.rate(from: 1, displacement: 420), 3)
+    }
+}

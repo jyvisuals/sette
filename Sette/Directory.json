@@ -1,0 +1,338 @@
+[
+  {
+    "id": "394775318",
+    "title": "99% Invisible",
+    "author": "Roman Mars",
+    "url": "https://feeds.simplecast.com/BqbsxVfO",
+    "category": "arts",
+    "deep": false
+  },
+  {
+    "id": "1561860622",
+    "title": "A Slight Change of Plans",
+    "author": "Pushkin Industries",
+    "url": "https://omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/0F1283E2-80FE-460B-B157-AE3900375D38/D548F2C1-D522-4AA8-9FF3-AE3900375D41/podcast.rss",
+    "category": "society",
+    "deep": true
+  },
+  {
+    "id": "643660675",
+    "title": "All in the Mind",
+    "author": "BBC Radio 4",
+    "url": "https://podcasts.files.bbci.co.uk/b006qxx9.rss",
+    "category": "health",
+    "deep": true
+  },
+  {
+    "id": "1455169228",
+    "title": "Articles of Interest",
+    "author": "Avery Trufelman",
+    "url": "https://feed.articlesofinterest.club/",
+    "category": "arts",
+    "deep": true
+  },
+  {
+    "id": "1596313467",
+    "title": "Big Picture Science",
+    "author": "Big Picture Science",
+    "url": "https://feeds.megaphone.fm/ADV9362943796",
+    "category": "science",
+    "deep": true
+  },
+  {
+    "id": "1484511465",
+    "title": "Cautionary Tales with Tim Harford",
+    "author": "Pushkin Industries",
+    "url": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/c0ae8c6e-22f0-4e9b-ac1c-ae390037ac53/7f5a4714-6b10-4ccf-a424-ae390037ac70/podcast.rss",
+    "category": "history",
+    "deep": true
+  },
+  {
+    "id": "809264944",
+    "title": "Criminal",
+    "author": "Vox Media Podcast Network",
+    "url": "https://feeds.megaphone.fm/VMP7924981569",
+    "category": "society",
+    "deep": false
+  },
+  {
+    "id": "1376577202",
+    "title": "Decoder Ring",
+    "author": "Slate Podcasts",
+    "url": "https://feeds.acast.com/public/shows/696572d375c092ac4e159c27",
+    "category": "society",
+    "deep": false
+  },
+  {
+    "id": "1240841298",
+    "title": "Ear Hustle",
+    "author": "Ear Hustle & Radiotopia",
+    "url": "https://feeds.earhustlesq.com/earhustlesq",
+    "category": "society",
+    "deep": true
+  },
+  {
+    "id": "1321060753",
+    "title": "Endless Thread",
+    "author": "WBUR",
+    "url": "https://rss.wbur.org/endlessthread/podcast",
+    "category": "technology",
+    "deep": false
+  },
+  {
+    "id": "1528594034",
+    "title": "Hard Fork",
+    "author": "The New York Times",
+    "url": "https://feeds.simplecast.com/l2i9YnTd",
+    "category": "technology",
+    "deep": false
+  },
+  {
+    "id": "1028908750",
+    "title": "Hidden Brain",
+    "author": "Hidden Brain, Shankar Vedantam",
+    "url": "https://feeds.simplecast.com/kwWc0lhf",
+    "category": "science",
+    "deep": true
+  },
+  {
+    "id": "1651876897",
+    "title": "If Books Could Kill",
+    "author": "Michael Hobbes & Peter Shamshiri",
+    "url": "https://rss.buzzsprout.com/2040953.rss",
+    "category": "society",
+    "deep": false
+  },
+  {
+    "id": "840986946",
+    "title": "No Such Thing As A Fish",
+    "author": "No Such Thing As A Fish",
+    "url": "https://audioboom.com/channels/2399216.rss",
+    "category": "comedy",
+    "deep": false
+  },
+  {
+    "id": "1278815517",
+    "title": "Ologies with Alie Ward",
+    "author": "Alie Ward",
+    "url": "https://feeds.simplecast.com/FO6kxYGj",
+    "category": "science",
+    "deep": false
+  },
+  {
+    "id": "73330715",
+    "title": "On the Media",
+    "author": "WNYC Studios",
+    "url": "https://feeds.feedburner.com/onthemedia",
+    "category": "news",
+    "deep": true
+  },
+  {
+    "id": "1061222770",
+    "title": "Outside/In",
+    "author": "NHPR",
+    "url": "https://rss.swap.fm/rss.introcast.io/1061222770/feeds.megaphone.fm/TPG9719828981",
+    "category": "science",
+    "deep": false
+  },
+  {
+    "id": "290783428",
+    "title": "Planet Money",
+    "author": "NPR",
+    "url": "https://feeds.npr.org/510289/podcast.xml",
+    "category": "business",
+    "deep": false
+  },
+  {
+    "id": "152249110",
+    "title": "Radiolab",
+    "author": "WNYC Studios",
+    "url": "https://feeds.feedburner.com/radiolab",
+    "category": "science",
+    "deep": true
+  },
+  {
+    "id": "1051557000",
+    "title": "Science Vs",
+    "author": "Spotify Studios",
+    "url": "https://feeds.megaphone.fm/sciencevs",
+    "category": "science",
+    "deep": false
+  },
+  {
+    "id": "1315040130",
+    "title": "Slow Burn",
+    "author": "Slate Podcasts",
+    "url": "https://feeds.acast.com/public/shows/6965759d79fe7d554545528a",
+    "category": "history",
+    "deep": true
+  },
+  {
+    "id": "957430475",
+    "title": "The Allusionist",
+    "author": "Helen Zaltzman",
+    "url": "https://rss.art19.com/the-allusionist",
+    "category": "arts",
+    "deep": false
+  },
+  {
+    "id": "1555769970",
+    "title": "The Atlas Obscura Podcast",
+    "author": "SiriusXM and Atlas Obscura",
+    "url": "https://feeds.simplecast.com/xKJ93w_w",
+    "category": "society",
+    "deep": false
+  },
+  {
+    "id": "1439252196",
+    "title": "The Big Picture",
+    "author": "The Ringer",
+    "url": "https://feeds.megaphone.fm/the-big-picture",
+    "category": "tv",
+    "deep": false
+  },
+  {
+    "id": "1666678354",
+    "title": "The Economics of Everyday Things",
+    "author": "Freakonomics Network & Zachary Crockett",
+    "url": "https://feeds.simplecast.com/ob9OSBIN",
+    "category": "business",
+    "deep": false
+  },
+  {
+    "id": "1320118593",
+    "title": "The Indicator from Planet Money",
+    "author": "NPR",
+    "url": "https://feeds.npr.org/510325/podcast.xml",
+    "category": "business",
+    "deep": false
+  },
+  {
+    "id": "1608948873",
+    "title": "The Joy of Why",
+    "author": "Steven Strogatz, Janna Levin and Quanta Magazine",
+    "url": "https://joy.quantamagazine.org/",
+    "category": "science",
+    "deep": true
+  },
+  {
+    "id": "814067846",
+    "title": "The Kitchen Sisters Present",
+    "author": "The Kitchen Sisters & Radiotopia",
+    "url": "https://feeds.fugitivewaves.org/fugitivewaves",
+    "category": "society",
+    "deep": true
+  },
+  {
+    "id": "1738121304",
+    "title": "The Lonely Island and Seth Meyers Podcast",
+    "author": "The Lonely Island & Seth Meyers",
+    "url": "https://feeds.acast.com/public/shows/6a47d3ed5ef16cb8040a8c6e",
+    "category": "comedy",
+    "deep": false
+  },
+  {
+    "id": "275699983",
+    "title": "The Moth",
+    "author": "The Moth",
+    "url": "https://feeds.feedburner.com/themothpodcast",
+    "category": "arts",
+    "deep": false
+  },
+  {
+    "id": "256945396",
+    "title": "The New Yorker: Fiction",
+    "author": "The New Yorker",
+    "url": "https://feeds.megaphone.fm/CNE2112124476",
+    "category": "arts",
+    "deep": true
+  },
+  {
+    "id": "784600888",
+    "title": "The New Yorker: Poetry",
+    "author": "The New Yorker",
+    "url": "https://feeds.megaphone.fm/CNE2606789144",
+    "category": "arts",
+    "deep": true
+  },
+  {
+    "id": "1537788786",
+    "title": "The Rest Is History",
+    "author": "Goalhanger",
+    "url": "https://feeds.megaphone.fm/GLT4787413333",
+    "category": "history",
+    "deep": true
+  },
+  {
+    "id": "1268527882",
+    "title": "The Rewatchables",
+    "author": "The Ringer",
+    "url": "https://feeds.megaphone.fm/the-rewatchables",
+    "category": "tv",
+    "deep": false
+  },
+  {
+    "id": "350709629",
+    "title": "The Sporkful",
+    "author": "Dan Pashman",
+    "url": "https://feeds.simplecast.com/n91GPFY5",
+    "category": "arts",
+    "deep": false
+  },
+  {
+    "id": "430333725",
+    "title": "The Vergecast",
+    "author": "The Verge",
+    "url": "https://feeds.megaphone.fm/vergecast",
+    "category": "technology",
+    "deep": false
+  },
+  {
+    "id": "1437755068",
+    "title": "The War on Cars",
+    "author": "The War on Cars, LLC",
+    "url": "https://waroncars.libsyn.com/rss",
+    "category": "society",
+    "deep": true
+  },
+  {
+    "id": "1583132133",
+    "title": "The Weekly Show with Jon Stewart",
+    "author": "Comedy Central",
+    "url": "https://feeds.megaphone.fm/BVLLC2163264914",
+    "category": "comedy",
+    "deep": false
+  },
+  {
+    "id": "201671138",
+    "title": "This American Life",
+    "author": "This American Life",
+    "url": "https://www.thisamericanlife.org/podcast/rss.xml",
+    "category": "society",
+    "deep": false
+  },
+  {
+    "id": "1337100398",
+    "title": "This is Love",
+    "author": "Vox Media Podcast Network",
+    "url": "https://feeds.megaphone.fm/VMP8871377602",
+    "category": "society",
+    "deep": false
+  },
+  {
+    "id": "1451109634",
+    "title": "Throughline",
+    "author": "NPR",
+    "url": "https://feeds.npr.org/510333/podcast.xml",
+    "category": "history",
+    "deep": true
+  },
+  {
+    "id": "1346207297",
+    "title": "Today, Explained",
+    "author": "Vox",
+    "url": "https://feeds.megaphone.fm/VMP5705694065",
+    "category": "news",
+    "deep": false
+  }
+]
