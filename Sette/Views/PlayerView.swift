@@ -10,6 +10,8 @@ struct PlayerView: View {
     @State private var angle = 0.0
     @State private var turns = 0
     @State private var opened = false
+    /// The tape in the deck, as this page last saw it.
+    @State private var seated: String?
     @State private var scrubber = false
     @State private var preview: Double?
     @State private var loadingNotes = false
@@ -316,6 +318,9 @@ struct PlayerView: View {
 
     private func updateTape(_ id: String) {
         clearStroke()
+        // This also runs when a page over the player closes. The same tape stays as it was left.
+        guard id != seated else { return }
+        seated = id
         putTapeBack()
         scrubber = false
         person = ""
