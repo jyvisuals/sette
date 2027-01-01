@@ -92,6 +92,16 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(link.flatMap(NoteWriting.time(in:)), 250)
     }
 
+    func testLinkedWordsReplaceAddresses() {
+        let html = "<p>Read <a href=\"https://example.com/a?b=1&amp;c=2\">The <b>Fall</b></a> and https://example.org today.</p>"
+        let (text, links) = NoteWriting.links(in: html)
+        XCTAssertEqual(text, "Read The Fall and https://example.org today.")
+        XCTAssertEqual(links.map(\.url.absoluteString), ["https://example.com/a?b=1&c=2"])
+        XCTAssertEqual((text as NSString).substring(with: links[0].range), "The Fall")
+        let written = NoteWriting.attributed(html, duration: 0, size: 19, pitch: 27)
+        XCTAssertNotNil(written.attribute(.link, at: 20, effectiveRange: nil))
+    }
+
     @MainActor func testLocalPlaybackSeekSpeedPauseAndResume() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: url) }

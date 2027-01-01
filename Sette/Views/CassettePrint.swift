@@ -31,7 +31,7 @@ struct CassettePrint: View {
 
     /// Whether this cover fills the label when nobody has chosen.
     static func fills(_ image: UIImage) async -> Bool { await PrintShop.labels.fills(image) }
-    static let usualFill = 0.24
+    nonisolated static let usualFill = 0.24
 }
 
 private final class PrintKey: NSObject, Sendable {

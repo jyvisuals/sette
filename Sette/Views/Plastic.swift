@@ -250,7 +250,7 @@ private struct TornStrip: Shape {
         format.opaque = false
         let image = UIGraphicsImageRenderer(size: strip, format: format).image { _ in
             text.draw(
-                with: CGRect(x: 21, y: (strip.height - height) / 2, width: box.width, height: height + 2),
+                with: CGRect(x: 21, y: (strip.height - height) / 2 + 2, width: box.width, height: height + 2),
                 options: options, context: nil)
         }
         cache.setObject(image, forKey: key)

@@ -47,50 +47,49 @@ struct NotesCase: View {
     }
 
     private var spine: some View {
-        Button {
-            model.navigate(.show(show.id))
-        } label: {
-            GeometryReader { proxy in
-                Text(show.title)
-                    .font(.system(size: 17, weight: .heavy)).lineLimit(1).truncationMode(.tail)
-                    .foregroundStyle(Color(hex: "#FFF6E3"))
-                    .frame(width: max(0, proxy.size.height - 70), height: proxy.size.width, alignment: .leading)
-                    .rotationEffect(.degrees(90), anchor: .topLeading)
-                    .offset(x: proxy.size.width, y: 14)
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 3))
-                        .position(x: proxy.size.width / 2, y: proxy.size.height - 26)
-                }
+        // A button would also fire at the end of a swipe down.
+        GeometryReader { proxy in
+            Text(show.title)
+                .font(.system(size: 17, weight: .heavy)).lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(Color(hex: "#FFF6E3"))
+                .frame(width: max(0, proxy.size.height - 70), height: proxy.size.width, alignment: .leading)
+                .rotationEffect(.degrees(90), anchor: .topLeading)
+                .offset(x: proxy.size.width, y: 14)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 3))
+                    .position(x: proxy.size.width / 2, y: proxy.size.height - 26)
             }
-            .frame(width: 46)
-            .background {
-                TapeStyle.matte(show.tint).blended(with: .black, amount: 0.18)
-                LinearGradient(
-                    colors: [.white.opacity(0.1), .clear, .clear, .black.opacity(0.34)],
-                    startPoint: .leading, endPoint: .trailing)
-            }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .simultaneousGesture(dismiss)
+        .frame(width: 46)
+        .background {
+            TapeStyle.matte(show.tint).blended(with: .black, amount: 0.18)
+            LinearGradient(
+                colors: [.white.opacity(0.1), .clear, .clear, .black.opacity(0.34)],
+                startPoint: .leading, endPoint: .trailing)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { model.navigate(.show(show.id)) }
+        .gesture(dismiss)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Open \(show.title)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.navigate(.show(show.id)) }
         .accessibilityIdentifier("notes.show")
     }
 
     private var top: some View {
         HStack(alignment: .top, spacing: 6) {
             VStack(alignment: .leading, spacing: 3) {
-                let long = episode.displayTitle.count > 46
-                Text(episode.displayTitle)
-                    .font(.custom(hand.font, fixedSize: hand.size * (long ? 0.56 : 0.68) * min(1.5, heading)))
-                    .foregroundStyle(hand.ink)
-                    .lineLimit(4).minimumScaleFactor(0.7)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
+                let size = hand.size * (episode.displayTitle.count > 46 ? 0.56 : 0.68) * min(1.5, heading)
+                PaperText(
+                    key: "\(size) \(episode.displayTitle)",
+                    text: { NoteWriting.title(episode.displayTitle, hand: hand, size: size) }
+                )
+                .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 10) {
                     if episode.published > 0 {
-                        Text(Date(timeIntervalSince1970: episode.published).formatted(date: .abbreviated, time: .omitted))
+                        Text(Date(timeIntervalSince1970: episode.published).formatted(.dateTime.month().day().year()))
                             .foregroundStyle(Self.ink.opacity(0.72))
                     }
                     if loading { ProgressView().controlSize(.small).tint(Self.ink) }
@@ -128,13 +127,17 @@ struct NotesCase: View {
         let pitch = (writing * 1.42).rounded()
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                let plain = Notes.plain(episode.notes)
-                if plain.isEmpty {
+                if Notes.plain(episode.notes).isEmpty {
                     Text(loading ? "" : "No notes for this episode.")
                         .font(.custom("PatrickHand-Regular", fixedSize: writing))
                         .foregroundStyle(Self.ink.opacity(0.75)).frame(minHeight: pitch, alignment: .bottom)
                 } else {
-                    PaperText(text: plain, duration: episode.duration, size: writing, pitch: pitch, seek: seek)
+                    PaperText(
+                        key: "\(writing) \(episode.duration) \(episode.notes)",
+                        text: {
+                            NoteWriting.attributed(
+                                episode.notes, duration: episode.duration, size: writing, pitch: pitch)
+                        }, seek: seek)
                 }
                 if let url = URL.podcast(episode.link) {
                     Link(destination: url) {
@@ -232,11 +235,10 @@ private struct CaseShine: View {
 
 /// UIKit keeps every line the same height, so the writing stays on the rules even with emoji in it.
 private struct PaperText: UIViewRepresentable {
-    let text: String
-    let duration: Double
-    let size: CGFloat
-    let pitch: CGFloat
-    let seek: (Double) -> Void
+    /// Changes when the writing does.
+    let key: String
+    let text: () -> NSAttributedString
+    var seek: (Double) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -254,11 +256,10 @@ private struct PaperText: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.seek = seek
-        let key = "\(size) \(duration) \(text)"
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
         view.linkTextAttributes = [.underlineStyle: NSUnderlineStyle.single.rawValue]
-        view.attributedText = NoteWriting.attributed(text, duration: duration, size: size, pitch: pitch)
+        view.attributedText = text()
         view.invalidateIntrinsicContentSize()
     }
 
@@ -305,7 +306,45 @@ enum NoteWriting {
         }
     }
 
-    static func attributed(_ text: String, duration: Double, size: CGFloat, pitch: CGFloat) -> NSAttributedString {
+    static func title(_ text: String, hand: TapeStyle.Hand, size: CGFloat) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = size * (hand.leading + 0.04)
+        paragraph.maximumLineHeight = size * (hand.leading + 0.04)
+        return NSAttributedString(
+            string: text,
+            attributes: [
+                .font: UIFont(name: hand.font, size: size) ?? .systemFont(ofSize: size, weight: .bold),
+                .paragraphStyle: paragraph, .foregroundColor: UIColor(hand.ink),
+            ])
+    }
+
+    /// Split a link’s words from its address.
+    static func links(in source: String) -> (text: String, links: [(range: NSRange, url: URL)]) {
+        let marks = Notes.linkMarks
+        var text = ""
+        var links: [(range: NSRange, url: URL)] = []
+        var address: String?
+        var start: Int?
+        for character in Notes.plain(source, markingLinks: true) {
+            switch character {
+            case marks.open: address = ""
+            case marks.middle: start = text.utf16.count
+            case marks.close:
+                if let address, let start, let url = URL.podcast(address), text.utf16.count > start {
+                    links.append((NSRange(location: start, length: text.utf16.count - start), url))
+                }
+                address = nil
+                start = nil
+            default:
+                if address != nil && start == nil { address?.append(character) } else { text.append(character) }
+            }
+        }
+        return (text, links)
+    }
+
+    static func attributed(_ source: String, duration: Double, size: CGFloat, pitch: CGFloat) -> NSAttributedString {
+        let (text, links) = links(in: source)
+        let blue = UIColor(Color(hex: "#1D3A86"))
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = pitch
         paragraph.maximumLineHeight = pitch
@@ -317,11 +356,11 @@ enum NoteWriting {
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             for match in detector.matches(in: text, range: all) {
                 if let value = match.url?.absoluteString, let url = URL.podcast(value) {
-                    result.addAttributes(
-                        [.link: url, .foregroundColor: UIColor(Color(hex: "#1D3A86"))], range: match.range)
+                    result.addAttributes([.link: url, .foregroundColor: blue], range: match.range)
                 }
             }
         }
+        for (range, url) in links { result.addAttributes([.link: url, .foregroundColor: blue], range: range) }
         for (range, seconds) in times(in: text, duration: duration)
         where result.attribute(.link, at: range.location, effectiveRange: nil) == nil {
             if let url = URL(string: "\(scheme):\(Int(seconds))") {

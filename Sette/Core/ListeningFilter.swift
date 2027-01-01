@@ -96,11 +96,15 @@ extension URL {
 }
 
 enum Notes {
-    static func plain(_ source: String) -> String {
+    /// Marks around a link’s address and its words, so a reader can show just the words.
+    static let linkMarks: (open: Character, middle: Character, close: Character) = ("\u{E000}", "\u{E001}", "\u{E002}")
+
+    static func plain(_ source: String, markingLinks: Bool = false) -> String {
+        let link = markingLinks ? "\(linkMarks.open)$1\(linkMarks.middle)$2\(linkMarks.close)" : "$2 $1"
         var result = String(source.prefix(65_536))
         for (pattern, replacement) in [
             (#"(?is)<(script|style)\b.*?</\1>"#, ""),
-            (#"(?i)<a\b[^>]*\bhref\s*=\s*["'](https?://[^"']+)["'][^>]*>(.*?)</a>"#, "$2 $1"),
+            (#"(?is)<a\b[^>]*\bhref\s*=\s*["'](https?://[^"']+)["'][^>]*>(.*?)</a>"#, link),
             (#"(?i)<(?:br\b[^>]*|/p|/li|/div|/h\d)\s*/?>"#, "\n"),
             (#"(?i)<li\b[^>]*>"#, "• "),
             (#"<[^<>]{1,4096}>"#, ""),
