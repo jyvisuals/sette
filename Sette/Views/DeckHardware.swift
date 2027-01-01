@@ -115,17 +115,6 @@ private struct SmokedGlass: View {
         Canvas { context, size in
             context.scaleBy(x: size.width / 900, y: size.height / 528)
             let pane = panel(11, 11, 878, 506, 33)
-            // A through-hole in the bevel keeps the label and hubs visible.
-            var bezel = panel(0, 0, 900, 528, 45)
-            bezel.addPath(pane)
-            context.fill(
-                bezel, with: .vertical(0, 528, 0x0B080F, 0x1E151D, 0x725956, 0xB49786, 0xC8A98C),
-                style: FillStyle(eoFill: true))
-            context.stroke(panel(4, 4, 892, 520, 41), with: .paint(0x120E15), lineWidth: 5)
-            context.stroke(
-                panel(8, 8, 884, 512, 37),
-                with: .vertical(0, 528, 0x7A6A65, 0x393338, 0x191920, 0x221E24, 0x423338, 0x635556), lineWidth: 4)
-            context.stroke(pane, with: .paint(0x18151A), lineWidth: 3)
             for flip in [false, true] {
                 var shade = context
                 if flip {
@@ -169,6 +158,16 @@ private struct SmokedGlass: View {
                 with: .sheen(
                     24, 0, 849, 0, (0, 0xFFF3DA, 0), (0.25, 0xFFFBEA, 0.42),
                     (0.5, 0xFFFFFF, 0.02), (0.75, 0xFFFEF9, 0.43), (1, 0xFFE9C4, 0)))
+            // A chrome frame around the door. The hole in the middle keeps the label and hubs visible.
+            var chrome = panel(0, 0, 900, 528, 36)
+            chrome.addPath(panel(12, 12, 876, 504, 26))
+            context.fill(
+                chrome,
+                with: .sheen(
+                    0, 528, 900, 0, (0, 0xFFFDF8, 1), (0.25, 0xB5AEA4, 1), (0.5, 0xEFEBE3, 1),
+                    (0.75, 0x8B847A, 1), (1, 0xD8D2C8, 1)), style: FillStyle(eoFill: true))
+            context.stroke(panel(13.5, 13.5, 873, 501, 25), with: .paint(0x08070A), lineWidth: 3)
+            context.stroke(panel(1, 1, 898, 526, 35), with: .paint(0xFFFFFF, 0.55), lineWidth: 1.2)
         }
     }
 }

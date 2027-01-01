@@ -41,6 +41,33 @@ final class PlaybackTests: XCTestCase {
         }
     }
 
+    func testTurningTapeStaysInOnePiece() {
+        let box = TapeBox(size: CGSize(width: 300, height: 475))
+        // Face on, either side fills the frame exactly.
+        for (side, angle) in [(TapeBox.Side.front, 0.0), (.back, 180.0)] {
+            for corner in [CGPoint.zero, CGPoint(x: 300, y: 475)] {
+                let moved = corner.applying(box.projection(side, at: angle))
+                XCTAssertEqual(moved.x, corner.x, accuracy: 0.01)
+                XCTAssertEqual(moved.y, corner.y, accuracy: 0.01)
+            }
+        }
+        // The edge joins the front on one side and the back on the other all the way round.
+        for angle in [20.0, 60, 90, 120, 160] {
+            for y in [0.0, 475] {
+                let front = CGPoint(x: 0, y: y).applying(box.projection(.front, at: angle))
+                let near = CGPoint(x: box.depth, y: y).applying(box.projection(.edge, at: angle))
+                let back = CGPoint(x: 300, y: y).applying(box.projection(.back, at: angle))
+                let far = CGPoint(x: 0, y: y).applying(box.projection(.edge, at: angle))
+                XCTAssertEqual(front.x, near.x, accuracy: 0.01)
+                XCTAssertEqual(front.y, near.y, accuracy: 0.01)
+                XCTAssertEqual(back.x, far.x, accuracy: 0.01)
+                XCTAssertEqual(back.y, far.y, accuracy: 0.01)
+                XCTAssertGreaterThan(near.x, far.x)
+            }
+            XCTAssertNotEqual(TapeBox.shows(.front, at: angle), TapeBox.shows(.back, at: angle))
+        }
+    }
+
     func testTapeWindsAlongAndChangesAcross() {
         let down = CGSize(width: 8, height: 60)
         let across = CGSize(width: -60, height: 12)

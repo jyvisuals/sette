@@ -19,7 +19,8 @@
 		3A0F25B5206402D3A144C29A /* RankingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63BCA703B810F9A23810F48E /* RankingTests.swift */; };
 		411B4380ED742D15D24D9643 /* TapeMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9CC51DB8959F05286C133FB /* TapeMotion.swift */; };
 		F487E547ADF8C5147F40645E /* AdjustTapeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 714A41425DB81E23F1FE7F36 /* AdjustTapeView.swift */; };
-		98B1C88CB8A09EC6ACB7A3D1 /* NotesCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0206F57E466EC7FA2C2FD72 /* NotesCase.swift */; };
+		98B1C88CB8A09EC6ACB7A3D1 /* TapeBack.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0206F57E466EC7FA2C2FD72 /* TapeBack.swift */; };
+		7D41A0E55C3B4F2E9A60B1C7 /* Shoebox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E92C7F1A84D4B03BD1F6620 /* Shoebox.swift */; };
 		C11C05D655881046EAD7115A /* Plastic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39CFE642C239077BC5394E92 /* Plastic.swift */; };
 		465D2495BBC99ACC551205CF /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45A160ADA76FB23208915AAE /* Library.swift */; };
 		586B7BECF5F9BD424B9BD54C /* AddShow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38CF02E1BD7F533B4C0BAF9 /* AddShow.swift */; };
@@ -132,7 +133,8 @@
 		E9B1EB81BBDD1EF66142A01D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E9CC51DB8959F05286C133FB /* TapeMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeMotion.swift; sourceTree = "<group>"; };
 		714A41425DB81E23F1FE7F36 /* AdjustTapeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdjustTapeView.swift; sourceTree = "<group>"; };
-		C0206F57E466EC7FA2C2FD72 /* NotesCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesCase.swift; sourceTree = "<group>"; };
+		C0206F57E466EC7FA2C2FD72 /* TapeBack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapeBack.swift; sourceTree = "<group>"; };
+		5E92C7F1A84D4B03BD1F6620 /* Shoebox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shoebox.swift; sourceTree = "<group>"; };
 		39CFE642C239077BC5394E92 /* Plastic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plastic.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -166,7 +168,8 @@
 				795948768BAA9292B4B7A8E5 /* Style.swift */,
 				E9CC51DB8959F05286C133FB /* TapeMotion.swift */,
 				714A41425DB81E23F1FE7F36 /* AdjustTapeView.swift */,
-				C0206F57E466EC7FA2C2FD72 /* NotesCase.swift */,
+				C0206F57E466EC7FA2C2FD72 /* TapeBack.swift */,
+				5E92C7F1A84D4B03BD1F6620 /* Shoebox.swift */,
 				39CFE642C239077BC5394E92 /* Plastic.swift */,
 				070315FAA83DE69B6FDA9B25 /* Transport.swift */,
 			);
@@ -457,7 +460,8 @@
 				2ADEFE7DDF53ED2967B3342A /* Style.swift in Sources */,
 				411B4380ED742D15D24D9643 /* TapeMotion.swift in Sources */,
 				F487E547ADF8C5147F40645E /* AdjustTapeView.swift in Sources */,
-				98B1C88CB8A09EC6ACB7A3D1 /* NotesCase.swift in Sources */,
+				98B1C88CB8A09EC6ACB7A3D1 /* TapeBack.swift in Sources */,
+				7D41A0E55C3B4F2E9A60B1C7 /* Shoebox.swift in Sources */,
 				C11C05D655881046EAD7115A /* Plastic.swift in Sources */,
 				CE2BA96ECBACC484A57FA013 /* Transport.swift in Sources */,
 			);
