@@ -18,6 +18,8 @@ struct CassetteDeck: View {
     let tape: LoadedTape
     let cycle: DoorCycle?
     let playing: Bool
+    /// True while the tape is turning over in front of the deck.
+    var empty = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -30,7 +32,7 @@ struct CassetteDeck: View {
                             $0.change, at: clock.date.timeIntervalSince($0.start) / $0.change.duration)
                     } ?? TapeMotion()
                 let hinge = TapeHinge(size: proxy.size, motion: frame)
-                door(hinge, showing: frame.outgoing ? cycle?.outgoing ?? tape : tape)
+                if !empty { door(hinge, showing: frame.outgoing ? cycle?.outgoing ?? tape : tape) }
             }
         }
         .aspectRatio(900 / 528, contentMode: .fit)
@@ -67,7 +69,7 @@ struct CassetteDeck: View {
     }
 }
 
-/// The counter stays attached to the case while the clear door moves.
+/// The counter on the recorder’s top panel.
 struct MinuteCounter: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     let remaining: Double?
@@ -78,7 +80,7 @@ struct MinuteCounter: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        VStack(spacing: 2) {
             HStack(spacing: 1.2) {
                 let wheels = Array(reading)
                 ForEach(wheels.indices, id: \.self) { index in

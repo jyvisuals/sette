@@ -1,87 +1,50 @@
 import SwiftUI
 
-/// Show notes, written on the insert of a clear cassette case.
-struct NotesCase: View {
+/// The other side of the tape, with the show notes written on its label.
+struct TapeBack: View {
     @Environment(Session.self) private var model
     let episode: Episode
     let show: Podcast
     let guest: String
-    let image: UIImage?
     let loading: Bool
     let seek: (Double) -> Void
     let close: () -> Void
-    @GestureState private var pull: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var writing = 19.0
     @ScaledMetric(relativeTo: .title2) private var heading = 1.0
 
     private var hand: TapeStyle.Hand { TapeStyle.hand(show) }
     private static let ink = Color(hex: "#2B2735")
-    private static let red = Color(hex: "#A32A60")
 
     var body: some View {
-        HStack(spacing: 0) {
-            spine
-            VStack(spacing: 0) {
-                TapeStripes().frame(height: 20)
-                top
-                notes
+        GeometryReader { proxy in
+            let paper = RoundedRectangle(cornerRadius: 6)
+            ZStack {
+                TapeBody(shell: TapeStyle.shell(show))
+                    .frame(width: proxy.size.height, height: proxy.size.width)
+                    .rotationEffect(.degrees(90))
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    TapeStripes().frame(height: 18)
+                    top
+                    notes
+                }
+                .background(Color(hex: "#FFF6DF"))
+                .clipShape(paper)
+                .overlay { paper.strokeBorder(.black.opacity(0.5), lineWidth: 1) }
+                .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                .padding(.horizontal, proxy.size.width * 0.052)
+                .padding(.vertical, proxy.size.height * 0.038)
             }
-            .background(Color(hex: "#FFF6DF"))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 3))
-        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-        .padding(EdgeInsets(top: 9, leading: 15, bottom: 9, trailing: 9))
-        .background { CaseShell() }
-        .overlay { CaseShine().allowsHitTesting(false) }
-        .offset(y: max(0, pull))
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, close)
     }
 
-    private var dismiss: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .updating($pull) { value, state, _ in state = value.translation.height }
-            .onEnded { value in
-                if value.translation.height > 80 || value.predictedEndTranslation.height > 260 { close() }
-            }
-    }
-
-    private var spine: some View {
-        // A button would also fire at the end of a swipe down.
-        GeometryReader { proxy in
-            Text(show.title)
-                .font(.system(size: 17, weight: .heavy)).lineLimit(1).truncationMode(.tail)
-                .foregroundStyle(Color(hex: "#FFF6E3"))
-                .frame(width: max(0, proxy.size.height - 70), height: proxy.size.width, alignment: .leading)
-                .rotationEffect(.degrees(90), anchor: .topLeading)
-                .offset(x: proxy.size.width, y: 14)
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-                    .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 3))
-                    .position(x: proxy.size.width / 2, y: proxy.size.height - 26)
-            }
-        }
-        .frame(width: 46)
-        .background {
-            TapeStyle.matte(show.tint).blended(with: .black, amount: 0.18)
-            LinearGradient(
-                colors: [.white.opacity(0.1), .clear, .clear, .black.opacity(0.34)],
-                startPoint: .leading, endPoint: .trailing)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { model.navigate(.show(show.id)) }
-        .gesture(dismiss)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Open \(show.title)")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.navigate(.show(show.id)) }
-        .accessibilityIdentifier("notes.show")
-    }
-
     private var top: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                let size = hand.size * (episode.displayTitle.count > 46 ? 0.56 : 0.68) * min(1.5, heading)
+                let size = hand.size * (episode.displayTitle.count > 46 ? 0.54 : 0.66) * min(1.5, heading)
                 PaperText(
                     key: "\(size) \(episode.displayTitle)",
                     text: { NoteWriting.title(episode.displayTitle, hand: hand, size: size) }
@@ -109,18 +72,12 @@ struct NotesCase: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: close) {
-                Chevron().stroke(Self.ink, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .frame(width: 20, height: 8)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Put the notes away")
-            .accessibilityIdentifier("notes.close")
+            Text("B").font(.system(size: 18, weight: .heavy)).foregroundStyle(Color.cream)
+                .frame(width: 29, height: 29)
+                .background(Self.ink, in: RoundedRectangle(cornerRadius: 5))
+                .accessibilityHidden(true)
         }
-        .padding(.leading, 16).padding(.trailing, 2).padding(.top, 8).padding(.bottom, 6)
-        .contentShape(Rectangle())
-        .gesture(dismiss)
+        .padding(.leading, 14).padding(.trailing, 11).padding(.top, 10).padding(.bottom, 6)
     }
 
     private var notes: some View {
@@ -152,7 +109,7 @@ struct NotesCase: View {
             .padding(.bottom, 30)
             .frame(minHeight: 620, alignment: .top)
             .background { RuledLines(pitch: pitch) }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
         }
         .id(episode.id)
         .scrollIndicators(.hidden)
@@ -180,55 +137,6 @@ private struct RuledLines: View {
             }
             context.fill(lines, with: .color(Color(hex: "#46689A").opacity(0.3)))
         }
-        .accessibilityHidden(true)
-    }
-}
-
-private struct CaseShell: View {
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9)
-        ZStack {
-            shape.fill(Color(hex: "#2C2633").opacity(0.62))
-            shape.fill(
-                LinearGradient(
-                    colors: [.white.opacity(0.24), .white.opacity(0.07), .white.opacity(0.15)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing))
-            shape.strokeBorder(.white.opacity(0.5), lineWidth: 1.3)
-            shape.inset(by: 5).strokeBorder(.white.opacity(0.18), lineWidth: 1)
-            VStack {
-                pivot
-                Spacer()
-                pivot
-            }
-            .padding(.vertical, 24).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 3)
-        }
-        .shadow(color: .black.opacity(0.55), radius: 18, y: 12)
-    }
-
-    private var pivot: some View {
-        Circle().fill(Color(hex: "#2A2430")).frame(width: 9, height: 9)
-            .overlay { Circle().strokeBorder(Color(hex: "#9B9199"), lineWidth: 1.6) }
-    }
-}
-
-/// Reflections lie on the plastic, above the paper.
-private struct CaseShine: View {
-    var body: some View {
-        Canvas { context, size in
-            func band(_ from: CGFloat, _ to: CGFloat, _ opacity: Double) {
-                let lean = size.width * 0.52
-                var path = Path()
-                path.move(to: CGPoint(x: size.width * from + lean, y: 0))
-                path.addLine(to: CGPoint(x: size.width * to + lean, y: 0))
-                path.addLine(to: CGPoint(x: size.width * to - lean, y: size.height))
-                path.addLine(to: CGPoint(x: size.width * from - lean, y: size.height))
-                path.closeSubpath()
-                context.fill(path, with: .color(.white.opacity(opacity)))
-            }
-            band(0.05, 0.27, 0.13)
-            band(0.35, 0.41, 0.08)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 9))
         .accessibilityHidden(true)
     }
 }

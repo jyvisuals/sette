@@ -5,6 +5,10 @@ struct PlayerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var settings = false
     @State private var notes = false
+    /// The tape is out of its frame, turning over or showing its back.
+    @State private var turning = false
+    @State private var angle = 0.0
+    @State private var turns = 0
     @State private var scrubber = false
     @State private var preview: Double?
     @State private var loadingNotes = false
@@ -72,48 +76,66 @@ struct PlayerView: View {
 
     private func player(_ tape: LoadedTape) -> some View {
         GeometryReader { geo in
-            ZStack(alignment: .bottom) {
+            let keys = MechanicalKeys.height(in: geo.size.height)
+            let gap = max(10, geo.safeAreaInsets.bottom - 8)
+            ZStack(alignment: .top) {
                 Drain(show: tape.show, fraction: progress, dragging: preview != nil)
                     .ignoresSafeArea()
                 VStack(spacing: 0) {
                     playerHeader(tape.show)
-                    stage(tape)
-                    if scrubber { timing.padding(.bottom, 6) }
-                    if let error = deck.failure {
-                        Text(error).font(.subheadline).foregroundStyle(Color.cream)
-                            .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 6)
+                    VStack(spacing: 0) {
+                        topPanel
+                        stage(tape)
+                        if scrubber { timing.padding(.bottom, 8) }
+                        if let error = deck.failure {
+                            Text(error).font(.subheadline).foregroundStyle(Color.cream)
+                                .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 8)
+                        }
+                        MechanicalKeys(
+                            height: keys, settings: { settings = true }, eject: eject, changing: cycle != nil
+                        )
+                        .padding(.horizontal, 18)
+                        // The recorder runs on past the safe area to the end of the screen.
+                        .padding(.bottom, gap - geo.safeAreaInsets.bottom)
                     }
+                    .background { ShoeboxBody().ignoresSafeArea(edges: .bottom) }
                 }
-                .padding(.bottom, 65)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                if notes {
-                    NotesCase(
-                        episode: tape.episode, show: tape.show,
-                        guest: tape.episode.guest.isEmpty ? person : tape.episode.guest, image: tape.image,
-                        loading: loadingNotes, seek: { deck.seek(to: $0) }, close: { show(notes: false) }
-                    )
-                    .padding(.horizontal, 12).padding(.top, 56).padding(.bottom, 66)
-                    .transition(reduced ? .opacity : .move(edge: .bottom))
-                }
-                MechanicalKeys(
-                    safeArea: geo.safeAreaInsets.bottom, settings: { settings = true },
-                    eject: eject, changing: cycle != nil
-                )
-                .offset(y: geo.safeAreaInsets.bottom)
             }
-            .overlay(alignment: .bottom) { FeedbackView().padding(.bottom, 62) }
+            .overlay(alignment: .bottom) { FeedbackView().padding(.bottom, keys + gap - geo.safeAreaInsets.bottom) }
         }
+    }
+
+    private var topPanel: some View {
+        HStack(spacing: 0) {
+            SpeakerGrille().frame(maxWidth: 200).frame(height: 44)
+            Spacer(minLength: 16)
+            RunningLamp(lit: deck.playing && !deck.waiting)
+            Spacer(minLength: 16)
+            Button {
+                guard deck.duration > 0 else { return }
+                withAnimation(reduced ? nil : Motion.open) { scrubber.toggle() }
+            } label: {
+                MinuteCounter(remaining: deck.duration > 0 ? remaining : nil)
+                    .frame(minWidth: 48, minHeight: 46).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("player.time")
+            .accessibilityLabel(timeLabel)
+            .accessibilityHint(scrubber ? "Hide scrubber" : "Show elapsed time and scrubber")
+        }
+        .foregroundStyle(Color.cream)
+        .padding(.leading, 22).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
     }
 
     private func stage(_ tape: LoadedTape) -> some View {
         GeometryReader { geo in
-            let height = max(1, min(geo.size.height - 8, (geo.size.width - 14) * 900 / 528))
+            let height = max(1, min(geo.size.height - 20, (geo.size.width - 28) * 900 / 528))
             let width = height * 528 / 900
             surface(tape, width: width, height: height)
+                .accessibilityHidden(turning)
+                .overlay { if turning { turned(tape, width: width, height: height) } }
                 .overlay(alignment: .bottom) { arrow(height: height) }
-                .scaleEffect(notes && !reduced ? 0.93 : 1)
-                .opacity(notes ? 0.38 : 1)
-                .accessibilityHidden(notes)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
         .zIndex(1)
@@ -122,13 +144,13 @@ struct PlayerView: View {
     /// The deck is drawn lying down. Stand it on its end.
     private func surface(_ tape: LoadedTape, width: CGFloat, height: CGFloat) -> some View {
         let running = deck.playing && !deck.waiting && preview == nil
-        return CassetteDeck(tape: tape, cycle: cycle, playing: running)
+        return CassetteDeck(tape: tape, cycle: cycle, playing: running, empty: turning)
             .frame(width: height, height: width)
             .rotationEffect(.degrees(90))
             .frame(width: width, height: height)
             .contentShape(Rectangle())
             .onTapGesture {
-                if cycle == nil && stroke == nil { deck.toggle() }
+                if cycle == nil && stroke == nil && !turning { deck.toggle() }
             }
             .gesture(tapeGesture(span: height))
             .accessibilityElement(children: .ignore)
@@ -145,10 +167,36 @@ struct PlayerView: View {
             .accessibilityAction(named: "Show notes") { show(notes: true) }
     }
 
+    /// The tape turning over behind the glass, to the notes on its back.
+    private func turned(_ tape: LoadedTape, width: CGFloat, height: CGFloat) -> some View {
+        let scale = height / 900
+        let length = 800 * 0.987 * scale
+        return ZStack {
+            TurningTape(
+                tape: tape, playing: deck.playing && !deck.waiting && preview == nil, angle: angle, height: length
+            ) {
+                TapeBack(
+                    episode: tape.episode, show: tape.show,
+                    guest: tape.episode.guest.isEmpty ? person : tape.episode.guest,
+                    loading: loadingNotes, seek: { deck.seek(to: $0) }, close: { show(notes: false) }
+                )
+                .allowsHitTesting(notes)
+                .accessibilityHidden(!notes)
+            }
+            // The cassette sits a little off center in its bay.
+            .offset(x: (264 - 33 - 505 * 0.987 / 2) * scale)
+            DeckWindow(open: 0)
+                .frame(width: height, height: width)
+                .rotationEffect(.degrees(90))
+                .frame(width: width, height: height)
+        }
+        .onAppear { turn(to: 180) }
+    }
+
     /// Cut into the deck in the gap below the tape.
     private func arrow(height: CGFloat) -> some View {
         Button {
-            show(notes: true)
+            show(notes: !notes)
         } label: {
             let stroke = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
             ZStack {
@@ -157,6 +205,8 @@ struct PlayerView: View {
                 Chevron().stroke(Color(hex: "#A3958D"), style: stroke)
             }
             .frame(width: 42, height: 9)
+            .rotationEffect(.degrees(notes ? 180 : 0))
+            .animation(reduced ? nil : .easeInOut(duration: 0.4), value: notes)
             .padding(.bottom, height * 0.031)
             .frame(width: 150, height: 44, alignment: .bottom)
             .contentShape(Rectangle())
@@ -164,13 +214,40 @@ struct PlayerView: View {
         .buttonStyle(.plain)
         .opacity(cycle == nil ? 1 : 0)
         .animation(reduced ? nil : Motion.change, value: cycle == nil)
-        .accessibilityLabel("Show notes")
+        .accessibilityLabel(notes ? "Turn the tape back over" : "Show notes")
         .accessibilityIdentifier("player.notes")
     }
 
     private func show(notes open: Bool) {
-        guard !open || cycle == nil else { return }
-        withAnimation(reduced ? Motion.change : .spring(duration: 0.46, bounce: 0.13)) { notes = open }
+        guard open != notes, !open || cycle == nil else { return }
+        notes = open
+        if open && !turning {
+            turning = true  // It starts to turn once it is on screen.
+        } else {
+            turn(to: open ? 180 : 0)
+        }
+    }
+
+    private func turn(to target: Double) {
+        guard !reduced else {
+            angle = target
+            turning = target > 0
+            return
+        }
+        turns += 1
+        let current = turns
+        withAnimation(.timingCurve(0.45, 0.05, 0.2, 1, duration: 0.72)) {
+            angle = target
+        } completion: {
+            // A turn that was reversed halfway also lands here.
+            if current == turns && !notes { turning = false }
+        }
+    }
+
+    private func putTapeBack() {
+        notes = false
+        turning = false
+        angle = 0
     }
 
     private func artwork(_ show: Podcast) -> UIImage? {
@@ -181,7 +258,7 @@ struct PlayerView: View {
 
     private func updateTape(_ id: String) {
         clearStroke()
-        notes = false
+        putTapeBack()
         scrubber = false
         person = ""
         // Playback writes can move a show up the Feed. Preserve the order the
@@ -221,7 +298,7 @@ struct PlayerView: View {
             model.eject()
             return
         }
-        notes = false
+        putTapeBack()
         scrubber = false
         cycle = DoorCycle(change: .eject, outgoing: nil)
     }
@@ -235,7 +312,7 @@ struct PlayerView: View {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
-                guard cycle == nil else { return }
+                guard cycle == nil, !turning else { return }
                 let now = value.time.timeIntervalSinceReferenceDate
                 let motion = stroke ?? TapeStroke(delta: value.translation, start: now, position: deck.position)
                 stroke = motion
@@ -245,7 +322,7 @@ struct PlayerView: View {
             }
             .onEnded { value in
                 defer { clearStroke() }
-                guard let stroke, cycle == nil else { return }
+                guard let stroke, cycle == nil, !turning else { return }
                 let move = value.translation
                 if stroke.axis == .change {
                     if abs(move.width) >= 38 { changeTape(move.width < 0 ? 1 : -1) }
@@ -287,16 +364,6 @@ struct PlayerView: View {
                 }
                 .accessibilityLabel("Minimize player")
                 Spacer()
-                Button {
-                    guard deck.duration > 0 else { return }
-                    withAnimation(reduced ? nil : Motion.open) { scrubber.toggle() }
-                } label: {
-                    MinuteCounter(remaining: deck.duration > 0 ? remaining : nil)
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("player.time")
-                .accessibilityLabel(timeLabel)
-                .accessibilityHint(scrubber ? "Hide scrubber" : "Show elapsed time and scrubber")
             }
         }
         .buttonStyle(.plain).padding(.leading, 10).padding(.trailing, 15).padding(.top, 4)

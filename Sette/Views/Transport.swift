@@ -3,7 +3,7 @@ import SwiftUI
 struct MechanicalKeys: View {
     @Environment(Session.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let safeArea: CGFloat
+    let height: CGFloat
     var settings: () -> Void
     var eject: () -> Void
     var changing = false
@@ -11,11 +11,14 @@ struct MechanicalKeys: View {
     @State private var forward = 0.0
     @State private var clicks = 0
 
+    /// Small phones get shorter keys, so the tape keeps its size.
+    static func height(in screen: CGFloat) -> CGFloat { screen < 700 ? 68 : 92 }
+
     var body: some View {
         let deck = model.deck
         GeometryReader { geometry in
-            let width = (geometry.size.width - 14) / 5.12
-            HStack(alignment: .bottom, spacing: 3.5) {
+            let width = max(1, (geometry.size.width - 6 - 12) / 5.12)
+            HStack(alignment: .top, spacing: 3) {
                 key("Playback settings", width: width, action: settings) {
                     SliderMark()
                 }
@@ -42,8 +45,15 @@ struct MechanicalKeys: View {
                 }
                 .accessibilityHint("Keeps the current episode and playback state.")
             }
+            .padding(.horizontal, 3).padding(.top, 3)
         }
-        .frame(height: 57 + max(0, safeArea - 5))
+        .frame(height: height)
+        .background {
+            let slot = UnevenRoundedRectangle(
+                topLeadingRadius: 5, bottomLeadingRadius: 9, bottomTrailingRadius: 9, topTrailingRadius: 5)
+            slot.fill(Color(hex: "#060507"))
+            slot.inset(by: -1).stroke(.white.opacity(0.17), lineWidth: 1)
+        }
         .sensoryFeedback(.impact(weight: .medium, intensity: 0.55), trigger: clicks)
     }
 
@@ -55,72 +65,81 @@ struct MechanicalKeys: View {
             clicks += 1
             action()
         } label: {
-            icon().frame(width: width, height: 50)
+            icon()
         }
-        .buttonStyle(KeyStyle(center: center, latched: center && model.deck.playing && !changing, extra: max(0, safeArea - 5)))
+        .buttonStyle(
+            KeyStyle(
+                size: CGSize(width: width, height: height - 4), center: center,
+                latched: center && model.deck.playing && !changing))
         .accessibilityLabel(title)
         .accessibilityIdentifier(center ? "transport.play" : "transport." + title)
     }
 }
 
+/// A long key seen from above and in front. Pressing it tips the top away, so less of the ridged front shows.
 private struct KeyStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) var reduce
+    let size: CGSize
     let center: Bool
     let latched: Bool
-    let extra: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         let down = configuration.isPressed || latched
-        let inset: CGFloat = down ? 5.5 : 0
-        let lip: CGFloat = down ? 2 : 7.5
-        let face = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-        return configuration.label
-            .foregroundStyle(center ? Color.keyInk : Color(hex: "#FFF0D4"))
-            .padding(.bottom, extra)
-            .background {
-                ZStack {
-                    if center {
-                        face.fill(
-                            LinearGradient(
-                                colors: [Color(hex: "#FFF1D3"), Color(hex: "#EAD0A5"), Color(hex: "#FDE5B9")],
-                                startPoint: .top, endPoint: .bottom))
-                    } else {
-                        face.fill(
-                            LinearGradient(
-                                colors: [
-                                    .white.opacity(0.18), .white.opacity(0.088), .white.opacity(0.105),
-                                    .white.opacity(0.12),
-                                ],
-                                startPoint: .top, endPoint: .bottom))
-                    }
-                    Canvas { context, size in
-                        for line in stride(from: 1.0, through: size.height, by: 1.35) {
-                            let stripe = Path(CGRect(x: 0, y: line, width: size.width, height: 0.32))
-                            context.fill(stripe, with: .color(.white.opacity(center ? 0.09 : 0.045)))
-                        }
-                    }.clipShape(face)
-                    face.strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.43), .white.opacity(0.08), .white.opacity(0.23)],
-                            startPoint: .top, endPoint: .bottom), lineWidth: 0.85)
+        let front = size.height * (down ? 0.2 : 0.335)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 4, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 4)
+        return VStack(spacing: 0) {
+            configuration.label
+                .foregroundStyle(center ? Color.keyInk : Color(hex: "#F7EEDD"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { top(down: down) }
+            ridges.frame(height: front)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(shape)
+        .contentShape(Rectangle())
+        .animation(reduce ? nil : .easeOut(duration: configuration.isPressed ? 0.055 : 0.13), value: down)
+    }
+
+    private func top(down: Bool) -> some View {
+        ZStack(alignment: .top) {
+            LinearGradient(
+                stops: center
+                    ? [
+                        .init(color: Color(hex: "#FFF8E6"), location: 0), .init(color: Color(hex: "#FBE8C5"), location: 0.12),
+                        .init(color: Color(hex: "#EBD3A9"), location: 0.95), .init(color: Color(hex: "#9C7746"), location: 1),
+                    ]
+                    : [
+                        .init(color: Color(hex: "#5B555C"), location: 0), .init(color: Color(hex: "#37323A"), location: 0.12),
+                        .init(color: Color(hex: "#2C2830"), location: 0.95), .init(color: Color(hex: "#1A171C"), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+            // The lip of the slot shades a key that is down.
+            LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 12).opacity(down ? 1 : 0)
+            Color.black.opacity(down ? 0.08 : 0)
+        }
+    }
+
+    private var ridges: some View {
+        ZStack {
+            LinearGradient(
+                stops: center
+                    ? [
+                        .init(color: Color(hex: "#FFF6E0"), location: 0), .init(color: Color(hex: "#E3C693"), location: 0.22),
+                        .init(color: Color(hex: "#B18553"), location: 0.85), .init(color: Color(hex: "#6F4F2B"), location: 1),
+                    ]
+                    : [
+                        .init(color: Color(hex: "#FBF7EF"), location: 0), .init(color: Color(hex: "#D3CDC3"), location: 0.22),
+                        .init(color: Color(hex: "#9D968C"), location: 0.85), .init(color: Color(hex: "#5E5850"), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+            Canvas { context, size in
+                var lines = Path()
+                for x in stride(from: 2.0, to: size.width, by: 4) {
+                    lines.addRect(CGRect(x: x, y: 2, width: 1, height: size.height))
                 }
+                context.fill(lines, with: .color(.black.opacity(0.27)))
             }
-            .padding(.bottom, lip)
-            .background(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(
-                        LinearGradient(
-                            colors: center
-                                ? [Color(hex: "#FFF0CB"), Color(hex: "#B18553")]
-                                : [Color.white.opacity(0.25), Color.black.opacity(0.13), Color.black.opacity(0.49)],
-                            startPoint: .top, endPoint: .bottom)
-                    )
-                    .frame(height: lip + 0.4)
-            }
-            .shadow(color: Color.black.opacity(down ? 0.14 : 0.28), radius: down ? 0.7 : 1.8, y: 1.3)
-            .padding(.top, inset)
-            .contentShape(Rectangle())
-            .animation(reduce ? nil : .easeOut(duration: configuration.isPressed ? 0.055 : 0.13), value: down)
+        }
     }
 }
 
