@@ -13,6 +13,8 @@ struct CassetteFace: View {
     var shell: TapeStyle.Shell = .black
     var hand = TapeStyle.hands[0]
     var fill: Double?
+    /// The masking tape with the title. It only reads when the cassette stands up.
+    var strip = true
 
     var body: some View {
         GeometryReader { proxy in
@@ -49,10 +51,12 @@ struct CassetteFace: View {
                 .clipShape(Capsule())
                 .offset(x: 161 * scale, y: 180 * scale)
                 // The tape stands on its end in the player. The strip reads across it.
-                MaskingStrip(title: title, hand: hand, scale: scale)
-                    .rotationEffect(.degrees(-91.3))
-                    .frame(width: 92 * scale, height: 440 * scale)
-                    .offset(x: 694 * scale, y: 19 * scale)
+                if strip {
+                    MaskingStrip(title: title, hand: hand, scale: scale)
+                        .rotationEffect(.degrees(-91.3))
+                        .frame(width: 92 * scale, height: 440 * scale)
+                        .offset(x: 694 * scale, y: 19 * scale)
+                }
             }
         }
         .aspectRatio(800 / 505, contentMode: .fit)

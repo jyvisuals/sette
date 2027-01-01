@@ -161,8 +161,8 @@ struct SwipeReveal<Content: View>: View {
 }
 
 enum CardSize { case lead, standard, slim }
-enum Joint { case single, first, last }
 
+/// A tape, the podcast and the title. On a show’s own page, the title and when it came out.
 struct EpisodeCard: View {
     @Environment(Session.self) private var model
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -170,8 +170,6 @@ struct EpisodeCard: View {
     let episode: Episode
     let show: Podcast
     var size: CardSize = .standard
-    var joint: Joint = .single
-    var extra = ""
     var showLink = true
 
     private var inQueue: Bool {
@@ -180,12 +178,9 @@ struct EpisodeCard: View {
     private var selected: Bool { model.deck.currentID == episode.id }
     private var full: Bool { size == .lead }
     private var slim: Bool { size == .slim && !dynamicType.isAccessibilitySize }
-    private var corner: CGFloat { full ? 9 : 6 }
-    /// A show’s own page doesn’t repeat its cover, and large text needs the room.
-    private var bare: Bool { !showLink || dynamicType.isAccessibilitySize }
-    private var spine: CGFloat { bare ? 12 : (full ? 96 : 58) }
-    /// Deep shows are colored at both ends.
-    private var tail: CGFloat { show.deep ? 12 : 0 }
+    /// Large text needs the room.
+    private var taped: Bool { showLink && !dynamicType.isAccessibilitySize }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: full ? 9 : 7) }
 
     var body: some View {
         SwipeReveal(
@@ -202,59 +197,48 @@ struct EpisodeCard: View {
                 }
             }
         ) {
-            content
-                .padding(.horizontal, 12)
-                .padding(.vertical, slim ? 5 : (full ? 14 : 10))
-                .padding(.leading, spine).padding(.trailing, tail)
-                .frame(maxWidth: .infinity, minHeight: slim ? 48 : (full ? 128 : 76), alignment: .leading)
-                .background { backdrop }
-                .overlay(alignment: .leading) {
-                    if !bare && joint != .last { cover(full ? 84 : (slim ? 46 : 50)) }
-                }
-                .overlay(alignment: .top) {
-                    if joint != .last { Color.white.opacity(0.1).frame(height: 1).allowsHitTesting(false) }
-                }
-                .overlay(alignment: .bottom) {
-                    if joint != .first { Color.black.opacity(0.28).frame(height: 2).allowsHitTesting(false) }
-                }
-                .clipShape(shape)
-                .overlay { if selected { shape.strokeBorder(Color.cream.opacity(0.63), lineWidth: 1.2) } }
-                .opacity(episode.completed && !selected ? 0.59 : 1)
-                .contentShape(Rectangle())
-                .onTapGesture { playFromTap() }
-                .contextMenu { menu }
+            HStack(spacing: full ? 14 : 13) {
+                if taped { tape }
+                words
+            }
+            .padding(.vertical, slim ? 6 : 8)
+            .padding(.leading, taped ? 10 : 14).padding(.trailing, 13)
+            .frame(maxWidth: .infinity, minHeight: slim ? 52 : (full ? 116 : 78), alignment: .leading)
+            .background(Color.shell)
+            .overlay(alignment: .top) { Color.white.opacity(0.1).frame(height: 1).allowsHitTesting(false) }
+            .overlay(alignment: .bottom) { heard }
+            .clipShape(shape)
+            .overlay { if selected { shape.strokeBorder(Color.cream.opacity(0.63), lineWidth: 1.2) } }
+            .opacity(episode.completed && !selected ? 0.59 : 1)
+            .contentShape(Rectangle())
+            .onTapGesture { playFromTap() }
+            .contextMenu { menu }
         }
         .accessibilityElement(children: .contain)
     }
 
-    private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: joint == .last ? 0 : corner,
-            bottomLeadingRadius: joint == .first ? 0 : corner,
-            bottomTrailingRadius: joint == .first ? 0 : corner,
-            topTrailingRadius: joint == .last ? 0 : corner)
+    /// How far along it is.
+    @ViewBuilder private var heard: some View {
+        if !episode.completed && episode.fraction > 0 {
+            GeometryReader { proxy in
+                Color.black.opacity(0.4)
+                Color.tapeYellow.frame(width: max(4, proxy.size.width * episode.fraction))
+            }
+            .frame(height: slim ? 3 : 4)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
-    private var content: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: slim ? 1 : 2) {
-                if slim {
-                    Text(show.title).font(show.lettering(.subheadline, .bold)).foregroundStyle(Color.paper)
-                        .lineLimit(1).accessibilityHidden(true)
-                } else if joint != .last && showLink {
-                    showName.lineLimit(dynamicType.isAccessibilitySize ? 3 : (full ? 2 : 1))
-                }
-                title.lineLimit(
-                    slim ? 1 : (dynamicType.isAccessibilitySize ? nil : (full || !showLink ? 4 : 2))
-                )
+    private var words: some View {
+        VStack(alignment: .leading, spacing: slim ? 1 : 3) {
+            if showLink { name }
+            title
+                .lineLimit(slim ? 1 : (dynamicType.isAccessibilitySize ? nil : (full || !showLink ? 4 : 3)))
                 .fixedSize(horizontal: false, vertical: true)
-                if !slim { details }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if selected && model.deck.playing {
-                Reels(playing: true).foregroundStyle(Color.cream)
-            }
+            if !showLink { details }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var details: some View {
@@ -264,12 +248,20 @@ struct EpisodeCard: View {
             }
             Text(metadata).font(.caption.weight(.medium)).foregroundStyle(Color.paper.opacity(0.73))
                 .lineLimit(2)
-            if model.downloads.saved.contains(episode.id) {
-                Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(Color.cream)
-                    .accessibilityLabel("Downloaded")
-            }
-            if model.downloads.queued.contains(episode.id) { ProgressView().controlSize(.mini) }
+            status
         }.padding(.top, 5)
+    }
+
+    /// The two things worth knowing at a glance: whether it’s saved, and whether it’s playing.
+    @ViewBuilder private var status: some View {
+        if model.downloads.saved.contains(episode.id) {
+            Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(Color.cream)
+                .accessibilityLabel("Downloaded")
+        }
+        if model.downloads.queued.contains(episode.id) { ProgressView().controlSize(.mini) }
+        if selected && model.deck.playing {
+            Reels(playing: true).foregroundStyle(Color.cream).scaleEffect(0.8).frame(height: 14)
+        }
     }
 
     private var metadata: String {
@@ -279,7 +271,6 @@ struct EpisodeCard: View {
             labels.append("Back after \(episode.breakYears) \(episode.breakYears == 1 ? "year" : "years")")
         }
         labels.append(episode.dateLabel)
-        if !extra.isEmpty { labels.append(extra) }
         return labels.joined(separator: ", ")
     }
 
@@ -288,39 +279,36 @@ struct EpisodeCard: View {
         model.choose(episode, show: show)
     }
 
-    private func cover(_ dimension: CGFloat) -> some View {
+    private var tape: some View {
         Button {
-            guard interaction.acceptsTap else { return }
-            if showLink { model.navigate(.show(show.id)) } else { playFromTap() }
+            playFromTap()
         } label: {
-            Cover(show: show, size: dimension, art: true)
-                .frame(width: spine).frame(minHeight: 44).contentShape(Rectangle())
+            SmallTape(show: show, width: slim ? 62 : (full ? 142 : 98)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(showLink ? "Open \(show.title)" : "Play \(episode.title)")
+        .accessibilityHidden(true)
     }
 
-    private var showName: some View {
-        Button {
-            if interaction.acceptsTap { model.navigate(.show(show.id)) }
-        } label: {
-            HStack(spacing: 4) {
+    private var name: some View {
+        HStack(spacing: 6) {
+            Button {
+                if interaction.acceptsTap { model.navigate(.show(show.id)) }
+            } label: {
                 Text(show.title)
-                    .font(
-                        show.lettering(full ? .title3 : .headline, full || show.deep ? .heavy : .bold)
-                    )
-                    .foregroundStyle(Color.paper)
+                    .font(show.lettering(full ? .subheadline : .footnote, .bold))
+                    .foregroundStyle(TapeStyle.matte(show.tint).blended(with: .white, amount: 0.62))
+                    .lineLimit(dynamicType.isAccessibilitySize ? 3 : 1)
                     .multilineTextAlignment(.leading)
-                if let trend = show.stats.trend {
-                    Image(systemName: trend).font(.caption2.bold()).foregroundStyle(Color.quieter)
-                        .accessibilityHidden(true)
-                }
+                    // Small words, but a full-size place to tap.
+                    .padding(.vertical, 9).padding(.trailing, 12).contentShape(Rectangle()).padding(.vertical, -9)
+                    .padding(.trailing, -12)
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open \(show.title)")
+            .accessibilityIdentifier("open.show")
+            Spacer(minLength: 0)
+            status
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open \(show.title)")
-        .accessibilityIdentifier("open.show")
     }
 
     private var title: some View {
@@ -328,9 +316,11 @@ struct EpisodeCard: View {
             playFromTap()
         } label: {
             GuestTitle(
-                episode: episode, show: show, style: full || !showLink ? .body : (slim ? .footnote : .subheadline)
+                episode: episode, show: show,
+                style: full ? .title3 : (slim ? .footnote : (showLink ? .callout : .body)),
+                weight: showLink ? .semibold : .medium
             )
-            .foregroundStyle(Color.paper.opacity(full ? 0.94 : 0.85))
+            .foregroundStyle(Color.paper.opacity(showLink ? 1 : 0.9))
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -368,42 +358,17 @@ struct EpisodeCard: View {
             }
         }
     }
-
-    private var backdrop: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Color.shell
-                if !episode.completed && episode.fraction > 0 {
-                    show.tint.opacity(0.24)
-                        .frame(width: max(0, proxy.size.width - spine - tail) * episode.fraction)
-                        .offset(x: spine)
-                }
-                if joint == .last {
-                    VStack {
-                        Color.separator.frame(height: 1)
-                        Spacer()
-                    }
-                }
-                show.tint.frame(width: spine)
-                    .overlay(alignment: .trailing) { Color.black.opacity(0.2).frame(width: 2) }
-                if tail > 0 {
-                    show.tint.frame(width: tail)
-                        .overlay(alignment: .leading) { Color.black.opacity(0.2).frame(width: 2) }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-        }
-    }
 }
 
 struct GuestTitle: View {
     var episode: Episode
     var show: Podcast
     var style: Font.TextStyle
+    var weight = Font.Weight.medium
     var underline = false
     var body: some View {
         let title = episode.displayTitle
-        let font = show.lettering(style, underline ? .semibold : .medium)
+        let font = show.lettering(style, underline ? .semibold : weight)
         if !episode.guest.isEmpty, let range = title.range(of: episode.guest, options: .caseInsensitive) {
             let before = String(title[..<range.lowerBound])
             let guest = Text(String(title[range])).font(show.lettering(style, .heavy)).underline(underline)

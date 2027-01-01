@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A9942EF8CB57F81E6A6D5B6A /* SmallTape.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84DB54A63AB026275D0B42E /* SmallTape.swift */; };
 		BCE64903E57B7A3F8A402359 /* AdTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED22FE472E1588B14F43FAB /* AdTests.swift */; };
 		8DC4018705E8977C9E6CE945 /* AdBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4513A1416EDA7A911CEE2959 /* AdBreak.swift */; };
 		2D79F392FFC699529883B2C1 /* EpisodeCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */; };
@@ -97,6 +98,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		E84DB54A63AB026275D0B42E /* SmallTape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmallTape.swift; sourceTree = "<group>"; };
 		5ED22FE472E1588B14F43FAB /* AdTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdTests.swift; sourceTree = "<group>"; };
 		4513A1416EDA7A911CEE2959 /* AdBreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdBreak.swift; sourceTree = "<group>"; };
 		1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeCopy.swift; sourceTree = "<group>"; };
@@ -218,6 +220,7 @@
 				D18845F3DB9E31958A2C068E /* PlaybackSettings.swift */,
 				9DB198335B2A365BCE39A9D0 /* PlayerView.swift */,
 				A9873293E59C93B5778EADB6 /* Shows.swift */,
+				E84DB54A63AB026275D0B42E /* SmallTape.swift */,
 				795948768BAA9292B4B7A8E5 /* Style.swift */,
 				E9CC51DB8959F05286C133FB /* TapeMotion.swift */,
 				714A41425DB81E23F1FE7F36 /* AdjustTapeView.swift */,
@@ -540,6 +543,7 @@
 				0116407756052778FF85230B /* Session.swift in Sources */,
 				C20FEACCB0F9914CFE364FAB /* SetteApp.swift in Sources */,
 				2D3CF5CCA0F5F286E7752F8C /* Shows.swift in Sources */,
+				A9942EF8CB57F81E6A6D5B6A /* SmallTape.swift in Sources */,
 				FA9C9846406253BB91360612 /* SimulatorFixtures.swift in Sources */,
 				2ADEFE7DDF53ED2967B3342A /* Style.swift in Sources */,
 				411B4380ED742D15D24D9643 /* TapeMotion.swift in Sources */,
