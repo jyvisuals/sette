@@ -31,7 +31,7 @@ actor Library {
         """
     static let episodeColumns = """
         id, show, title, published, duration, position, played, completed, archived, removed, sample,
-        audio, notes, link, guest, guid, breakYears
+        audio, notes, link, guest, guid, breakYears, stated
         """
 
     private static func readShow(_ row: Database.Row) -> Podcast {
@@ -49,7 +49,7 @@ actor Library {
             published: row.double(3), duration: row.double(4), position: row.double(5),
             played: row.double(6), completed: row.bool(7), archived: row.bool(8), removed: row.bool(9),
             sample: row.bool(10), audio: row.string(11), notes: row.string(12), link: row.string(13),
-            guest: row.string(14), guid: row.string(15), breakYears: row.int(16))
+            guest: row.string(14), guid: row.string(15), breakYears: row.int(16), stated: row.double(17))
     }
 
     func snapshot(now: Double = Date.now.timeIntervalSince1970) throws -> Shelf {

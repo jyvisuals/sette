@@ -75,6 +75,12 @@ struct PlaybackSettings: View {
                         }
                     }
                     Divider()
+                    Toggle(isOn: Binding(get: { deck.skipsAds }, set: { model.setSkipsAds($0) })) {
+                        captions("Skip ads", "Finds them on this phone")
+                    }
+                    .tint(Color.tapeYellow)
+                    .accessibilityIdentifier("settings.ads")
+                    Divider()
                     Toggle(isOn: $sounds) { captions("Deck sounds", "Clicks and clunks from the player") }
                         .tint(Color.tapeYellow)
                         .onChange(of: sounds) { DeckSounds.shared.play(.toggle) }

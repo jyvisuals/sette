@@ -59,6 +59,7 @@ final class Session {
     @ObservationIgnored private var learnedColors: Set<String> = []
     @ObservationIgnored private var colorReload: Task<Void, Never>?
     @ObservationIgnored var localAudio: URL?
+    @ObservationIgnored private var adSearch: Task<Void, Never>?
     /// How each adjusted cover sits on its tape. See `CassettePrint.fill`.
     private var coverFills = UserDefaults.standard.dictionary(forKey: "coverFills") as? [String: Double] ?? [:]
     @ObservationIgnored var offlineFixture = false
@@ -82,6 +83,10 @@ final class Session {
             self.enqueue({ try await $0.saveProgress(episode) }, reload: force || crossed || before?.played == 0)
         }
         deck.onEnd = { [weak self] item, autoplay in self?.finished(item, autoplay: autoplay) }
+        deck.onSkip = { [weak self] in
+            guard let self, playerVisible, UIApplication.shared.applicationState == .active else { return }
+            DeckSounds.shared.play(.forward)
+        }
     }
 
     func start() async {
@@ -239,13 +244,71 @@ final class Session {
                 tapeOut = true
             }
             pickedByHand = byHand
-            let source = localAudio ?? downloads.url(for: current)
-            deck.load(current, show: shelf.shows[show.id] ?? show, source: source, autoplay: autoplay)
+            play(current, show: shelf.shows[show.id] ?? show, autoplay: autoplay)
         }
         if open {
             playerPath = []
             playerVisible = true
         }
+    }
+
+    /// Put an episode in the deck and look for its ads.
+    private func play(_ episode: Episode, show: Podcast, autoplay: Bool) {
+        adSearch?.cancel()
+        adSearch = nil
+        if let file = localAudio ?? downloads.file(for: episode) ?? EpisodeCopy.file(episode.id) {
+            deck.load(episode, show: show, source: file, autoplay: autoplay)
+            adSearch = Task { [deck] in
+                guard let ads = await EpisodeCopy.ads(in: file, stated: episode.saidLength), !Task.isCancelled else { return }
+                deck.setAds(ads.breaks, length: ads.length, for: episode.id)
+            }
+            return
+        }
+        let feed = URL.podcast(episode.audio)
+        guard let feed, deck.skipsAds else {
+            deck.load(episode, show: show, source: feed, autoplay: autoplay)
+            return
+        }
+        deck.load(episode, show: show, source: nil, autoplay: autoplay, expected: true)
+        findAds(in: episode, from: feed)
+    }
+
+    /// Find the ads of a streaming episode in a copy that’s made as it plays.
+    private func findAds(in episode: Episode, from feed: URL) {
+        let id = episode.id
+        adSearch?.cancel()
+        adSearch = Task { [deck] in
+            // The next episode can start while the phone is locked, before there’s sound to keep Sette awake.
+            let awake = UIApplication.shared.beginBackgroundTask(withName: "Next episode")
+            let patience = Task {
+                try? await Task.sleep(for: .seconds(4))
+                // A slow answer shouldn’t hold up the show.
+                if !Task.isCancelled { deck.supply(feed, spare: nil, for: id) }
+                UIApplication.shared.endBackgroundTask(awake)
+            }
+            defer { patience.cancel() }
+            var together = false
+            for await news in EpisodeCopy.make(from: feed, id: id, stated: episode.saidLength) {
+                switch news {
+                case .address(let address): together = deck.supply(address, spare: feed, for: id)
+                case .soFar(let breaks):
+                    if together { deck.setAds(breaks, length: nil, for: id) }
+                case .whole(let file, let breaks, let length):
+                    deck.rest(on: file, for: id)
+                    if let length { deck.setAds(breaks, length: length, for: id) }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            deck.supply(feed, spare: nil, for: id)
+        }
+    }
+
+    func setSkipsAds(_ on: Bool) {
+        deck.skipsAds = on
+        guard on, deck.breaks.isEmpty, let episode = deck.episode, downloads.file(for: episode) == nil,
+            localAudio == nil, EpisodeCopy.file(episode.id) == nil, let feed = URL.podcast(episode.audio)
+        else { return }
+        findAds(in: episode, from: feed)
     }
 
     /// Mark an episode played, from the player or a row, with a way back.
@@ -258,8 +321,7 @@ final class Session {
             if deck.episode?.id == current.id { playerVisible = false }
             notify("Finished") { [weak self] in
                 guard let self else { return }
-                deck.load(
-                    current, show: show, source: localAudio ?? downloads.url(for: current), autoplay: wasPlaying)
+                play(current, show: show, autoplay: wasPlaying)
                 shelf.next = oldNext
                 shelf.previousQueue = oldLegacy
                 enqueue { library in

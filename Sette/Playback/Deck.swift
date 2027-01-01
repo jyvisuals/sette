@@ -21,13 +21,25 @@ final class Deck {
     private(set) var waiting = false
     private(set) var failure: String?
     private(set) var sleepUntil: Date?
+    /// Ads in the loaded episode, in order.
+    private(set) var breaks: [AdBreak] = []
+    /// The break just jumped over, for as long as there’s a way back to it.
+    private(set) var skipped: AdBreak?
+    var skipsAds = UserDefaults.standard.object(forKey: Deck.skipSetting) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(skipsAds, forKey: Deck.skipSetting)
+            if skipsAds { passAds() } else { skipped = nil }
+        }
+    }
+    static let skipSetting = "skipAds"
     var speed: Double { show?.speed ?? 1 }
     var position: Double { episode?.position ?? 0 }
     var fraction: Double { episode?.fraction ?? 0 }
     var duration: Double { episode?.duration ?? 0 }
-    var remaining: Double { episode?.remaining(speed: speed) ?? 0 }
+    var remaining: Double { listening(after: position) }
     var onSave: ((Episode, Bool) -> Void)?
     var onEnd: ((Episode, Bool) -> Void)?
+    var onSkip: (() -> Void)?
 
     @ObservationIgnored private let route = AudioRoute()
     @ObservationIgnored private var activation: Task<Void, Never>?
@@ -44,11 +56,28 @@ final class Deck {
     @ObservationIgnored private var lastSaved = -1.0
     @ObservationIgnored private var lastNowPlaying = -1.0
     @ObservationIgnored private var source: URL?
+    /// The address is still being looked up.
+    @ObservationIgnored private var expecting = false
+    /// A copy on the phone, to change over to when it won’t be heard.
+    @ObservationIgnored private var copy: URL?
+    /// Worth one try if the address stops working.
+    @ObservationIgnored private var spare: URL?
+    /// Breaks the listener went back to hear.
+    @ObservationIgnored private var kept: Set<AdBreak> = []
+    /// How long the file is that the ads were found in. Nil while it is still arriving.
+    @ObservationIgnored private var adsLength: Double?
+    @ObservationIgnored private var adObserver: Any?
+    @ObservationIgnored private var wayBack: Task<Void, Never>?
+    /// Playback began at the top, after the show’s own intro skip.
+    @ObservationIgnored private var fromTheTop = false
     @ObservationIgnored private var seekVersion = 0
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var cover: MPMediaItemArtwork?
 
-    func load(_ incoming: Episode, show: Podcast, source: URL?, autoplay: Bool = true) {
+    /// With `expected`, the address follows later through `supply`.
+    func load(
+        _ incoming: Episode, show: Podcast, source: URL?, autoplay: Bool = true, expected: Bool = false
+    ) {
         activation?.cancel()
         if episode != nil { save(force: true) }
         player.pause()
@@ -57,6 +86,10 @@ final class Deck {
         player.replaceCurrentItem(with: nil)
         seekVersion += 1
         isSeeking = false
+        forgetAds()
+        copy = nil
+        spare = nil
+        expecting = expected && source == nil
         held = false
         runAfterSeek = false
         cover = nil
@@ -65,6 +98,7 @@ final class Deck {
             item.completed = false
             item.position = 0
         }
+        fromTheTop = item.position == 0
         if item.position == 0 && (Double(show.intro) < item.duration || item.duration == 0) {
             item.position = Double(show.intro)
         }
@@ -77,23 +111,83 @@ final class Deck {
         failure = nil
         lastSaved = -1
         lastNowPlaying = -1
+        if expecting {
+            playing = autoplay
+            waiting = autoplay
+            updateSystem()
+            return
+        }
         guard let source else {
             failure = LibraryError.missingURL.localizedDescription
             updateSystem()
             return
         }
+        attach(source)
+        if autoplay { play() } else { updateSystem() }
+    }
+
+    /// The address of an episode that was loaded without one, and another to fall back on.
+    /// False when it came too late.
+    @discardableResult
+    func supply(_ address: URL, spare: URL?, for id: String) -> Bool {
+        guard expecting, currentID == id else { return false }
+        expecting = false
+        source = address
+        self.spare = spare
+        attach(address)
+        if playing { play() }
+        return true
+    }
+
+    /// The whole episode is on the phone now. Change over at the next quiet moment.
+    func rest(on file: URL, for id: String) {
+        guard currentID == id, source != file else { return }
+        copy = file
+        if !playing && !expecting { useCopy() }
+    }
+
+    /// False when there was nothing to change over to.
+    @discardableResult
+    private func useCopy() -> Bool {
+        guard let file = copy, FileManager.default.fileExists(atPath: file.path) else { return false }
+        copy = nil
+        spare = nil
+        expecting = false
+        failure = nil
+        source = file
+        attach(file)
+        resume()
+        return true
+    }
+
+    /// Carry on after the player was given something new.
+    private func resume() {
+        guard playing, !held else { return }
+        waiting = true
+        if isSeeking { runAfterSeek = true } else { run() }
+    }
+
+    /// Put an address in the player, at the spot the episode has reached.
+    private func attach(_ source: URL) {
+        if let endListener { NotificationCenter.default.removeObserver(endListener) }
+        observations.removeAll()
+        player.pause()
         if positionObserver == nil { connectSystem() }
-        let avItem = AVPlayerItem(url: source)
+        // Only a file can be read through for exact times without a long wait.
+        let asset = AVURLAsset(url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: source.isFileURL])
+        let avItem = AVPlayerItem(asset: asset)
         avItem.audioTimePitchAlgorithm = .timeDomain
         player.replaceCurrentItem(with: avItem)
-        player.defaultRate = Float(show.speed)
+        player.defaultRate = Float(speed)
         observations.append(
             avItem.observe(\.status, options: [.initial, .new]) { [weak self] value, _ in
                 let status = value.status
                 Task { @MainActor [weak self, weak value] in
                     guard let self, value === self.player.currentItem else { return }
                     switch status {
-                    case .readyToPlay: self.readDuration()
+                    case .readyToPlay:
+                        self.readDuration()
+                        self.passAds()
                     case .failed: self.fail()
                     default: break
                     }
@@ -103,7 +197,9 @@ final class Deck {
             player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.waiting = self.playing && self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                    self.waiting =
+                        self.playing
+                        && (self.expecting || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
                     self.updateSystem()
                 }
             })
@@ -116,15 +212,23 @@ final class Deck {
                 self.finish()
             }
         }
-        if item.position > 0 { seek(to: item.position, save: false) }
-        if autoplay { play() } else { updateSystem() }
+        if position > 0 { move(to: position) }
     }
 
     func play() {
-        guard let episode, let show else { return }
-        if failure != nil || player.currentItem?.status == .failed {
-            load(episode, show: show, source: source)
+        guard let episode, show != nil else { return }
+        if expecting {
+            playing = true
+            waiting = true
+            updateSystem()
             return
+        }
+        if failure != nil || player.currentItem?.status == .failed {
+            failure = nil
+            if !useCopy() {
+                guard let source else { return fail() }
+                attach(source)
+            }
         }
         if episode.completed || (episode.duration > 0 && episode.position >= episode.duration) {
             seek(to: 0)
@@ -142,7 +246,8 @@ final class Deck {
                 return
             }
             guard !Task.isCancelled, let self else { return }
-            self.run()
+            self.passAds()
+            self.resume()
         }
     }
 
@@ -160,6 +265,7 @@ final class Deck {
         runAfterSeek = false
         player.pause()
         save(force: true)
+        useCopy()
         updateSystem()
     }
 
@@ -175,14 +281,8 @@ final class Deck {
     func letGo() {
         guard held else { return }
         held = false
-        guard playing else { return }
         // Start from the new spot, never with a scrap of the old one.
-        if isSeeking {
-            waiting = true
-            runAfterSeek = true
-        } else {
-            run()
-        }
+        resume()
     }
 
     private func run() {
@@ -200,33 +300,156 @@ final class Deck {
         updateSystem()
     }
 
-    func skip(_ seconds: Double) { seek(to: position + seconds) }
+    /// Counts only the show. Fifteen seconds back from just after a break is just before it.
+    func skip(_ seconds: Double) {
+        let start = position
+        var spot = start + seconds
+        for ad in seconds > 0 ? ads : ads.reversed() {
+            if seconds > 0, ad.end > start, ad.start <= spot {
+                spot += ad.end - max(ad.start, start)
+            } else if seconds < 0, ad.start < start, ad.end >= spot {
+                spot -= min(ad.end, start) - ad.start
+            }
+        }
+        seek(to: spot)
+    }
 
     func seek(to second: Double, save shouldSave: Bool = true) {
         guard episode != nil, second.isFinite else { return }
-        let destination = duration > 0 ? min(max(0, second), duration) : max(0, second)
-        episode?.position = destination
+        fromTheTop = false
+        if let skipped, abs(second - skipped.end) > 60 { self.skipped = nil }
+        var spot = duration > 0 ? min(max(0, second), duration) : max(0, second)
+        // Land in the show, on the side the listener was heading for.
+        if let ad = ads.first(where: { $0.start <= spot && spot < $0.end }) {
+            spot = spot >= position ? ad.end : max(0, ad.start - 5)
+        }
+        place(at: spot, save: shouldSave)
+    }
+
+    private func place(at spot: Double, save shouldSave: Bool) {
+        episode?.position = spot
         episode?.completed = false
         if shouldSave {
             episode?.played = Date.now.timeIntervalSince1970
             save(force: true)
         }
         updateSystem()
+        if !useCopy() { move(to: spot) }
+    }
+
+    private func move(to spot: Double) {
         guard let item = player.currentItem else { return }
         isSeeking = true
         seekVersion += 1
         let version = seekVersion
-        let time = CMTime(seconds: destination, preferredTimescale: 600)
+        let time = CMTime(seconds: spot, preferredTimescale: 600)
         item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.seekVersion == version else { return }
                 self.isSeeking = false
-                if self.runAfterSeek {
-                    self.runAfterSeek = false
-                    self.run()
+                let start = self.runAfterSeek
+                self.runAfterSeek = false
+                self.passAds()
+                if start { self.resume() }
+            }
+        }
+    }
+
+    // MARK: Ads
+
+    /// The breaks to jump over. Empty when they were found in a file that doesn’t match this one.
+    private var ads: [AdBreak] {
+        guard skipsAds, !breaks.isEmpty else { return [] }
+        if let adsLength {
+            let length = player.currentItem?.duration.seconds ?? .nan
+            guard length.isFinite && length > 0 ? abs(length - adsLength) < 2 : source?.isFileURL == true else {
+                return []
+            }
+        }
+        return breaks.filter { !kept.contains($0) }
+    }
+
+    /// Ads found in the loaded episode. `length` is that of the whole file, or nil while it is still
+    /// arriving from the address that is playing.
+    func setAds(_ found: [AdBreak], length: Double?, for id: String) {
+        guard currentID == id else { return }
+        breaks = found
+        adsLength = length
+        if let adObserver { player.removeTimeObserver(adObserver) }
+        adObserver = nil
+        if !found.isEmpty {
+            let starts = found.map { NSValue(time: CMTime(seconds: $0.start, preferredTimescale: 600)) }
+            adObserver = player.addBoundaryTimeObserver(forTimes: starts, queue: .main) { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isSeeking else { return }
+                    self.tick(self.player.currentTime().seconds)
                 }
             }
         }
+        passAds()
+    }
+
+    private func forgetAds() {
+        if let adObserver { player.removeTimeObserver(adObserver) }
+        adObserver = nil
+        wayBack?.cancel()
+        breaks = []
+        kept = []
+        skipped = nil
+        adsLength = nil
+    }
+
+    /// Jump over the ads that are playing, if any are.
+    private func passAds() {
+        guard playing, !held, !isSeeking, episode?.completed == false else { return }
+        let ads = ads
+        var jump: (over: AdBreak, to: Double)?
+        let intro = Double(show?.intro ?? 0)
+        if fromTheTop, let first = ads.first, first.start < 1, position < first.end + intro {
+            // Skip intro counts from the top of the show, not from the ads in front of it.
+            jump = (first, first.end + intro)
+        } else if let ad = ads.first(where: { $0.start - 0.1 <= position && position < $0.end - 0.3 }) {
+            jump = (ad, ad.end)
+        }
+        guard let jump else { return }
+        fromTheTop = false
+        // Nothing but ads is left.
+        if duration > 0, jump.to > duration - 1 {
+            complete()
+            return
+        }
+        skipped = jump.over
+        wayBack?.cancel()
+        wayBack = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            self?.skipped = nil
+        }
+        player.pause()
+        runAfterSeek = true
+        place(at: jump.to, save: true)
+        onSkip?()
+    }
+
+    /// Hear the break that was just skipped after all.
+    func playSkipped() {
+        guard let ad = skipped else { return }
+        wayBack?.cancel()
+        skipped = nil
+        kept.insert(ad)
+        seek(to: ad.start)
+    }
+
+    /// Time left to listen from here on, without the ads that will be skipped.
+    func listening(after spot: Double) -> Double {
+        let skipping = ads.reduce(0) { $0 + max(0, $1.end - max($1.start, spot)) }
+        return max(0, duration - spot - skipping) / max(0.5, speed)
+    }
+
+    /// Times in the notes count from the top of the show, as it was before ads went in.
+    func spot(atShowTime seconds: Double) -> Double {
+        var spot = seconds
+        for ad in breaks where ad.start <= spot { spot += ad.length }
+        return spot
     }
 
     func setSleepTimer(minutes: Int?) {
@@ -267,6 +490,7 @@ final class Deck {
         episode?.played = Date.now.timeIntervalSince1970
         save(force: false)
         if lastNowPlaying < 0 || abs(seconds - lastNowPlaying) >= 10 { updateSystem() }
+        passAds()
     }
 
     private func readDuration() {
@@ -277,6 +501,16 @@ final class Deck {
     }
 
     private func fail() {
+        // An address can run out during a long pause. See what else there is before giving up.
+        if useCopy() { return }
+        if let spare {
+            self.spare = nil
+            source = spare
+            if adsLength == nil { forgetAds() }
+            attach(spare)
+            resume()
+            return
+        }
         playing = false
         waiting = false
         failure = "Couldn’t play this episode. Check your connection or refresh the show, then try again."
@@ -298,6 +532,7 @@ final class Deck {
         episode = item
         playing = false
         waiting = false
+        skipped = nil
         updateSystem()
         onEnd?(item, wasPlaying)
     }
@@ -396,6 +631,7 @@ final class Deck {
 
     func disconnect() {
         pause()
+        forgetAds()
         if let positionObserver { player.removeTimeObserver(positionObserver) }
         positionObserver = nil
         observations.removeAll()

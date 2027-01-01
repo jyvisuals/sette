@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BCE64903E57B7A3F8A402359 /* AdTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED22FE472E1588B14F43FAB /* AdTests.swift */; };
+		8DC4018705E8977C9E6CE945 /* AdBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4513A1416EDA7A911CEE2959 /* AdBreak.swift */; };
+		2D79F392FFC699529883B2C1 /* EpisodeCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */; };
+		52521899F4E25F4824B125EB /* Splices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8151F60C45464ED43F0A8280 /* Splices.swift */; };
 		0116407756052778FF85230B /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26018BBC362BC346F8EB3AC8 /* Session.swift */; };
 		05027641FAA46A2A799B0FC3 /* RSS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 062D85D42A1BE0DB51B3FAFB /* RSS.swift */; };
 		12A3A6B3D346A27216A639DB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 922D7097D145CCDF61C2490E /* PrivacyInfo.xcprivacy */; };
@@ -93,6 +97,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		5ED22FE472E1588B14F43FAB /* AdTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdTests.swift; sourceTree = "<group>"; };
+		4513A1416EDA7A911CEE2959 /* AdBreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdBreak.swift; sourceTree = "<group>"; };
+		1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeCopy.swift; sourceTree = "<group>"; };
+		8151F60C45464ED43F0A8280 /* Splices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Splices.swift; sourceTree = "<group>"; };
 		00D10126349CC5CF3030040A /* Downloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Downloads.swift; sourceTree = "<group>"; };
 		062D85D42A1BE0DB51B3FAFB /* RSS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSS.swift; sourceTree = "<group>"; };
 		06EAA05653179C726B299402 /* FeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedView.swift; sourceTree = "<group>"; };
@@ -229,6 +237,16 @@
 			path = SetteUITests;
 			sourceTree = "<group>";
 		};
+		E92D8BE3DE2EA370D80B5120 /* Ads */ = {
+			isa = PBXGroup;
+			children = (
+				4513A1416EDA7A911CEE2959 /* AdBreak.swift */,
+				1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */,
+				8151F60C45464ED43F0A8280 /* Splices.swift */,
+			);
+			path = Ads;
+			sourceTree = "<group>";
+		};
 		23B79F87C0E0904985EA9FA5 /* Playback */ = {
 			isa = PBXGroup;
 			children = (
@@ -297,6 +315,7 @@
 				4B9B9FB4E4F068097C04C096 /* ZIPFoundation-LICENSE.txt */,
 				3E4A05EC2FE312E6CC0EBE33 /* Core */,
 				453EC29A1E45F62E16C07EFC /* Library */,
+				E92D8BE3DE2EA370D80B5120 /* Ads */,
 				23B79F87C0E0904985EA9FA5 /* Playback */,
 				0068B3BED43A45CF51F3F969 /* Views */,
 			);
@@ -314,6 +333,7 @@
 		E270F297C2FC88121361371A /* SetteTests */ = {
 			isa = PBXGroup;
 			children = (
+				5ED22FE472E1588B14F43FAB /* AdTests.swift */,
 				0FE785C7F12067649A5BCF51 /* FeedTests.swift */,
 				465939E8AB7624F8EA8D7A87 /* LibraryTests.swift */,
 				786E92E52E2404BF5C36E148 /* PlaybackTests.swift */,
@@ -480,6 +500,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BCE64903E57B7A3F8A402359 /* AdTests.swift in Sources */,
 				E00E7E22FE406880C8B41F74 /* FeedTests.swift in Sources */,
 				23B8DA35A42E772F954E9EE1 /* LibraryTests.swift in Sources */,
 				B755A696FA41D568AF8A2DC5 /* PlaybackTests.swift in Sources */,
@@ -500,6 +521,9 @@
 				63F7C6A12C6D4344A3655194 /* DeckSounds.swift in Sources */,
 				903F5CBA30AB2D6067ED5AC7 /* DeckHardware.swift in Sources */,
 				B26617AEEE2E1138863E41D9 /* Discover.swift in Sources */,
+				8DC4018705E8977C9E6CE945 /* AdBreak.swift in Sources */,
+				2D79F392FFC699529883B2C1 /* EpisodeCopy.swift in Sources */,
+				52521899F4E25F4824B125EB /* Splices.swift in Sources */,
 				6D9155EB586F847BF16289E2 /* Downloads.swift in Sources */,
 				78B73752FF56D6518047FFD2 /* EpisodeCard.swift in Sources */,
 				15AB4EA397ED6894945ADAC6 /* FeedView.swift in Sources */,

@@ -22,7 +22,7 @@ struct PlayerView: View {
 
     private var deck: Deck { model.deck }
     private var elapsed: Double { preview ?? deck.position }
-    private var remaining: Double { max(0, deck.duration - elapsed) / max(0.5, deck.speed) }
+    private var remaining: Double { deck.listening(after: elapsed) }
     private var progress: Double { deck.duration <= 0 ? 0 : min(1, max(0, elapsed / deck.duration)) }
     private var timeLabel: String {
         guard deck.duration > 0 else { return elapsed.timecode }
@@ -37,7 +37,7 @@ struct PlayerView: View {
                 episode: episode, show: show, image: artwork(show), progress: progress, fill: model.coverFill(show))
             player(tape)
                 .sheet(isPresented: $settings) {
-                    PlaybackSettings().presentationDetents([.height(470), .large])
+                    PlaybackSettings().presentationDetents([.height(535), .large])
                         .presentationDragIndicator(.hidden)
                         .presentationBackground(Color(hex: "#2E2734"))
                 }
@@ -116,7 +116,14 @@ struct PlayerView: View {
             .buttonStyle(PanelKey())
             .accessibilityLabel("Minimize player")
             SpeakerGrille().frame(maxWidth: 142).frame(height: 44)
-                .overlay { if let preview { readout(preview) } }
+                .overlay {
+                    if let preview {
+                        readout(preview)
+                    } else if let ads = deck.skipped {
+                        skipped(ads).transition(.opacity)
+                    }
+                }
+                .animation(reduced ? nil : .easeOut(duration: 0.25), value: deck.skipped)
                 .padding(.leading, 9)
             Spacer(minLength: 12)
             RunningLamp(lit: deck.playing && !deck.waiting, loading: deck.waiting)
@@ -137,15 +144,39 @@ struct PlayerView: View {
         .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
     }
 
-    /// The time you are winding to, in a window over the speaker.
+    /// The time you are winding to.
     private func readout(_ time: Double) -> some View {
-        Text("\(time.timecode) of \(deck.duration.timecode)")
+        window { Text("\(time.timecode) of \(deck.duration.timecode)") }.accessibilityHidden(true)
+    }
+
+    /// The ads that were just jumped over, and the way back to them.
+    private func skipped(_ ads: AdBreak) -> some View {
+        Button {
+            DeckSounds.shared.play(.rewind)
+            deck.playSkipped()
+        } label: {
+            window {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .heavy))
+                    Text("Skipped \(ads.length.timecode)")
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Skipped \(ads.length.timecode) of ads")
+        .accessibilityHint("Play them")
+        .accessibilityIdentifier("player.skipped")
+    }
+
+    /// A small window over the speaker.
+    private func window(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
             .font(.system(size: 13, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             .foregroundStyle(Color.cream).padding(.horizontal, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(hex: "#0B0A0C"), in: RoundedRectangle(cornerRadius: 7))
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
-            .accessibilityHidden(true)
+            .contentShape(Rectangle())
     }
 
     private func stage(_ tape: LoadedTape) -> some View {
@@ -204,7 +235,7 @@ struct PlayerView: View {
                 TapeBack(
                     episode: tape.episode, show: tape.show,
                     guest: tape.episode.guest.isEmpty ? person : tape.episode.guest,
-                    loading: loadingNotes, seek: { deck.seek(to: $0) }, close: { show(notes: false) }
+                    loading: loadingNotes, seek: { deck.seek(to: deck.spot(atShowTime: $0)) }, close: { show(notes: false) }
                 )
                 .allowsHitTesting(notes)
                 .accessibilityHidden(!notes)

@@ -148,6 +148,8 @@ final class Database {
             let hasCoverColor = try count(
                 "SELECT count(*) FROM pragma_table_info('shows') WHERE name='coverColor'")
             if hasCoverColor == 0 { try execute("ALTER TABLE shows ADD COLUMN coverColor TEXT") }
+            let hasStated = try count("SELECT count(*) FROM pragma_table_info('episodes') WHERE name='stated'")
+            if hasStated == 0 { try execute("ALTER TABLE episodes ADD COLUMN stated REAL DEFAULT 0") }
             try execute("PRAGMA user_version = 2")
         }
     }

@@ -234,6 +234,98 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(deck.position, 0)
     }
 
+    @MainActor func testAdsAreJumpedOver() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.silence(url: url, seconds: 300)
+        let deck = Deck()
+        deck.skipsAds = true
+        defer { deck.disconnect() }
+        var show = Podcast(id: "local", title: "Field Notes")
+        show.intro = 10
+        let episode = Episode(id: "ads", showID: show.id, title: "Room Tone", published: 1, duration: 300)
+        let opening = AdBreak(start: 0, end: 30)
+        let middle = AdBreak(start: 100, end: 160)
+        let last = AdBreak(start: 280, end: 300)
+        func wait(_ reached: () -> Bool) async throws {
+            for _ in 0..<60 where !reached() { try await Task.sleep(for: .milliseconds(150)) }
+        }
+
+        // The intro is counted from the top of the show.
+        deck.load(episode, show: show, source: url)
+        deck.setAds([opening, middle, last], length: 300, for: "ads")
+        try await wait { deck.position > 40.2 }
+        XCTAssertEqual(deck.position, 42, accuracy: 2)
+        XCTAssertEqual(deck.skipped, opening)
+        XCTAssertEqual(deck.listening(after: 40), 180, accuracy: 0.01)
+
+        // Play into a break.
+        deck.seek(to: 98.8)
+        try await wait { deck.position > 160 }
+        XCTAssertEqual(deck.position, 161, accuracy: 2)
+        XCTAssertEqual(deck.skipped, middle)
+        deck.pause()
+
+        // Back and forward count only the show.
+        let past = deck.position - 160
+        deck.skip(-15)
+        XCTAssertEqual(deck.position, 85 + past, accuracy: 0.01)
+        deck.skip(30)
+        XCTAssertEqual(deck.position, 175 + past, accuracy: 0.01)
+        // Winding into a break lands on the near side of the show.
+        deck.seek(to: 130)
+        XCTAssertEqual(deck.position, 95)
+        deck.seek(to: 130)
+        XCTAssertEqual(deck.position, 160)
+        // Times in the notes don’t know about the ads.
+        XCTAssertEqual(deck.spot(atShowTime: 20), 50)
+        XCTAssertEqual(deck.spot(atShowTime: 90), 180)
+
+        // The way back.
+        deck.seek(to: 99)
+        deck.play()
+        try await wait { deck.position > 160 }
+        deck.playSkipped()
+        try await wait { deck.position < 160 && deck.position > 100.8 }
+        XCTAssertEqual(deck.position, 102, accuracy: 2)
+        XCTAssertNil(deck.skipped)
+
+        // Only ads are left, so that’s the end.
+        var ended = false
+        deck.onEnd = { _, autoplay in ended = autoplay }
+        deck.seek(to: 279)
+        try await wait { ended }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(deck.episode?.completed, true)
+    }
+
+    @MainActor func testAdsFromAnotherFileAreIgnored() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.silence(url: url, seconds: 60)
+        let deck = Deck()
+        deck.skipsAds = true
+        defer { deck.disconnect() }
+        let show = Podcast(id: "local", title: "Field Notes")
+        let episode = Episode(id: "late", showID: show.id, title: "Room Tone", published: 1, duration: 60, position: 9)
+        // The address comes later, and so does the sound.
+        deck.load(episode, show: show, source: nil, expected: true)
+        XCTAssertTrue(deck.playing)
+        XCTAssertTrue(deck.waiting)
+        XCTAssertNil(deck.failure)
+        XCTAssertFalse(deck.supply(url, spare: nil, for: "other"))
+        XCTAssertTrue(deck.supply(url, spare: nil, for: "late"))
+        for _ in 0..<60 where deck.position < 9.3 { try await Task.sleep(for: .milliseconds(150)) }
+        XCTAssertGreaterThan(deck.position, 9)
+        deck.setAds([AdBreak(start: 5, end: 40)], length: 95, for: "late")
+        try await Task.sleep(for: .milliseconds(900))
+        XCTAssertLessThan(deck.position, 20)
+        XCTAssertNil(deck.skipped)
+        deck.setAds([AdBreak(start: 5, end: 40)], length: 60, for: "late")
+        for _ in 0..<60 where deck.position < 40 { try await Task.sleep(for: .milliseconds(150)) }
+        XCTAssertEqual(deck.position, 41, accuracy: 2)
+    }
+
     func testCoverColorPicksTheVividShare() throws {
         func picture(_ parts: [(UIColor, CGFloat)]) throws -> CGImage {
             let size = CGSize(width: 100, height: 100)

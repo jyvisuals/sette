@@ -182,8 +182,10 @@ import XCTest
         button("player.show").tap()
         XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
+        // A tap while the page is still sliding away gets lost.
+        XCTAssertTrue(app.textFields["Find an episode"].wait(for: \.exists, toEqual: false, timeout: 8))
         button("player.notes").tap()
-        XCTAssertTrue(notes.wait(for: \.exists, toEqual: false, timeout: 3))
+        XCTAssertTrue(notes.wait(for: \.exists, toEqual: false, timeout: 8))
         XCTAssertTrue(button("player.tape").exists)
         button("transport.Eject to Feed").tap()
         XCTAssertTrue(button("Episodes").isSelected)

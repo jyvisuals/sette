@@ -66,12 +66,14 @@ extension Library {
                         UPDATE episodes SET audio=?,
                           notes=CASE WHEN length(coalesce(notes,''))<length(?) THEN ? ELSE notes END,
                           guid=coalesce(nullif(?,''),guid), link=coalesce(nullif(?,''),link),
-                          guest=coalesce(nullif(?,''),guest), duration=CASE WHEN duration=0 THEN ? ELSE duration END
+                          guest=coalesce(nullif(?,''),guest), duration=CASE WHEN duration=0 THEN ? ELSE duration END,
+                          stated=CASE WHEN ?>0 THEN ? ELSE stated END
                         WHERE id=?
                         """,
                         [
                             .text(item.audio), .text(item.notes), .text(item.notes), .text(item.guid),
-                            .text(item.link), .text(item.guest), .real(item.duration), .text(existing),
+                            .text(item.link), .text(item.guest), .real(item.duration),
+                            .real(item.stated), .real(item.stated), .text(existing),
                         ])
                     continue
                 }
@@ -145,7 +147,7 @@ extension Library {
     func insertEpisode(_ item: Episode) throws {
         try connection().execute(
             """
-            INSERT OR IGNORE INTO episodes (\(Self.episodeColumns)) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            INSERT OR IGNORE INTO episodes (\(Self.episodeColumns)) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             [
                 .text(item.id), .text(item.showID), .text(item.title), .real(item.published), .real(item.duration),
@@ -153,7 +155,7 @@ extension Library {
                 .flag(item.removed),
                 .flag(item.sample), .text(item.audio), .text(item.notes), .text(item.link),
                 item.guest.isEmpty ? .null : .text(item.guest),
-                .text(item.guid), .int(item.breakYears),
+                .text(item.guid), .int(item.breakYears), .real(item.stated),
             ])
     }
 
