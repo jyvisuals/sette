@@ -344,6 +344,9 @@ struct EpisodeCard: View {
         } else {
             Button("Play next", systemImage: "text.insert") { model.act(episode, .first) }
             Button("Bottom of Next", systemImage: "text.append") { model.act(episode, .last) }
+            if !episode.completed {
+                Button("Mark as played", systemImage: "checkmark.circle") { model.finish(episode) }
+            }
             Button(
                 model.downloads.saved.contains(episode.id)
                     ? "Remove download"

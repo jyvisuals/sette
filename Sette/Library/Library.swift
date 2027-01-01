@@ -78,8 +78,10 @@ actor Library {
             SELECT \(Self.episodeColumns) FROM episodes
             WHERE (archived=0 AND completed=0 AND removed=0 AND
               (show IN (SELECT id FROM shows WHERE subscribed=1) OR sample=1 OR guest IN (SELECT name FROM followed)))
+              OR (archived=1 AND completed=0 AND removed=0 AND position>0 AND played>?
+                AND show IN (SELECT id FROM shows WHERE subscribed=1))
               OR id IN (SELECT episode FROM queue)
-            """
+            """, [.real(now - 90 * .day)]
         ) { row in
             let episode = Self.readEpisode(row)
             shelf.episodes[episode.id] = episode
@@ -158,6 +160,11 @@ actor Library {
                 .real(episode.position), .real(episode.duration), .real(episode.played), .flag(episode.completed),
                 .text(episode.id),
             ])
+    }
+
+    /// Leaves the position and play date alone, so undoing it restores the episode exactly.
+    func setCompleted(_ id: String, _ value: Bool) throws {
+        try connection().execute("UPDATE episodes SET completed=? WHERE id=?", [.flag(value), .text(id)])
     }
 
     func configure(_ show: Podcast) throws {

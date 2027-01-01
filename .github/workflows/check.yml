@@ -1,0 +1,22 @@
+name: Check
+on:
+  push:
+    branches: [new-look]
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          xcodebuild -version
+          SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 1[67]( Pro)? \(' | sed 's/ ($//')
+          echo "Simulator: $SIM"
+          set -o pipefail
+          xcodebuild test -project Sette.xcodeproj -scheme Sette -destination "platform=iOS Simulator,name=$SIM" \
+            -resultBundlePath out.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -vE '^(    |builtin|cd )' | grep -E 'error|warning: |Test Case|Executed|FAILED|SUCCEEDED|failed' | sort -u | tail -150
+      - name: Release build for a phone
+        run: |
+          set -o pipefail
+          xcodebuild build -project Sette.xcodeproj -scheme Sette -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error|BUILD' | sort -u

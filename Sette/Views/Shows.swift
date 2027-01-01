@@ -32,6 +32,7 @@ struct ShowsView: View {
                     .foregroundStyle(Color.cream).accessibilityLabel("Manage library")
                 }.padding(.vertical, 6)
                 if search.isEmpty {
+                    if !model.unlinkedShows.isEmpty { LinkPanel(listsLeftovers: true) }
                     if !trying.isEmpty {
                         SectionLabel("Trying out")
                         ForEach(trying) { show in ShowRow(show: show, maxHours: maxHours, trial: true) }
@@ -98,6 +99,51 @@ struct ShowsView: View {
                 ForEach(shows) { show in ShowRow(show: show, maxHours: maxHours) }
             }
         }
+    }
+}
+
+/// Imported shows arrive without feed addresses and get nothing new until they have one.
+struct LinkPanel: View {
+    @Environment(Session.self) private var model
+    var listsLeftovers = false
+    @State private var open = false
+
+    var body: some View {
+        let waiting = model.showsToLink
+        VStack(alignment: .leading, spacing: 10) {
+            if model.linking {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small).tint(Color.cream)
+                    Text(model.linkStatus).font(.subheadline.bold()).monospacedDigit()
+                }
+                Text("You can keep listening. The shows you play go first.")
+                    .font(.footnote).foregroundStyle(Color.quieter)
+            } else if !waiting.isEmpty {
+                Text("\(waiting.count) \(waiting.count == 1 ? "show isn’t" : "shows aren’t") getting new episodes")
+                    .font(.headline)
+                Text("Sette needs to find their feeds. This sends the show names to Apple Podcasts.")
+                    .font(.footnote).foregroundStyle(Color.quieter)
+                Button("Find feeds") { Task { await model.linkFeeds() } }
+                    .buttonStyle(SetteButton(primary: true, wide: true))
+            } else if listsLeftovers {
+                let left = model.unlinkedShows
+                Fold(label: "\(left.count) \(left.count == 1 ? "show" : "shows") without a feed", expanded: open) {
+                    open.toggle()
+                }
+                if open {
+                    ForEach(left) { show in
+                        Button(show.title) { model.navigate(.show(show.id)) }
+                            .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    Button("Try again") { Task { await model.linkFeeds(retry: true) } }
+                        .buttonStyle(SetteButton(wide: true))
+                }
+            }
+        }
+        .foregroundStyle(Color.paper)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14).background(Color.shell, in: RoundedRectangle(cornerRadius: 13))
+        .padding(.vertical, 6)
     }
 }
 

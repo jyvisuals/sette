@@ -43,6 +43,7 @@ struct FeedView: View {
     private var episodes: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
+                if model.linking || !model.showsToLink.isEmpty { LinkPanel() }
                 if !model.shelf.previousQueue.isEmpty && !model.feed.contains(where: { $0.id == .next }) {
                     priorQueue
                 }
@@ -88,11 +89,10 @@ struct FeedView: View {
         }
         .scrollIndicators(.hidden)
         .refreshable {
-            let subscriptions = model.shelf.subscriptions
-            let awake = subscriptions.filter { !$0.asleep(at: Date.now.timeIntervalSince1970) }
+            let shows = model.awakeShows
             // Release the pull control immediately. The header tracks the session’s
             // progress while the listener continues scrolling through the feed.
-            Task { await model.refresh(awake.isEmpty ? subscriptions : awake) }
+            Task { await model.refresh(shows) }
         }
     }
 
@@ -142,7 +142,7 @@ private struct FeedRefreshStatus: View {
     @Environment(Session.self) var model
 
     var body: some View {
-        if model.refreshing {
+        if model.refreshing && !model.quietRefresh {
             HStack {
                 ProgressView().controlSize(.mini)
                 Text(model.refreshStatus).font(.caption).foregroundStyle(Color.quieter)

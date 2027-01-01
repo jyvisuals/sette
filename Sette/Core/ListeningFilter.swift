@@ -60,6 +60,7 @@ struct ListeningFilter: Equatable {
             guard !episode.completed, !episode.archived, !episode.removed, let show = shelf.shows[episode.showID],
                 show.subscribed || episode.sample || shelf.followed.contains(episode.guest)
             else { return nil }
+            guard !episode.nearlyFinished(speed: show.speed) else { return nil }
             guard mood == .any || show.deep == (mood == .deep) else { return nil }
             let remaining = episode.remaining(speed: show.speed)
             guard target == 0 || (remaining > 0 && remaining <= target + 300) else { return nil }

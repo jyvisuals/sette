@@ -46,6 +46,36 @@ final class RankingTests: XCTestCase {
         XCTAssertEqual(result.map { $0.visible.map(\.id) }, [["q"], ["resume"], ["a"], ["b", "c"], ["d"]])
     }
 
+    func testArchivedEpisodesResumeOnlyWhenPlayedRecently() {
+        var recent = episode("recent", age: 40 * .day)
+        recent.archived = true
+        recent.position = 900
+        recent.played = now - 89 * .day
+        let stale = Episode(
+            id: "stale", showID: "a", title: "stale", published: recent.published, duration: 3600, position: 900,
+            played: now - 90 * .day, archived: true)
+        let untouched = Episode(
+            id: "untouched", showID: "a", title: "untouched", published: now, duration: 3600, archived: true)
+        let shelf = makeShelf([recent, stale, untouched], shows: [show("a")])
+        let result = Ranking.feed(shelf, now: now)
+        XCTAssertEqual(result.map(\.id), [.resume])
+        XCTAssertEqual(result.first?.visible.map(\.id), ["recent"])
+        XCTAssertTrue(ListeningFilter().results(shelf, now: now).isEmpty)
+    }
+
+    func testStoppingInTheCreditsDoesNotComeBackAsNew() {
+        var credits = episode("credits")
+        credits.position = 3500
+        credits.played = now
+        var short = episode("short")
+        short.duration = 200
+        short.position = 20
+        short.played = now
+        let shelf = makeShelf([credits, short], shows: [show("a")])
+        XCTAssertEqual(Ranking.feed(shelf, now: now).flatMap(\.visible).map(\.id), ["short"])
+        XCTAssertEqual(ListeningFilter().results(shelf, now: now).map(\.id), ["short"])
+    }
+
     func testOrderingAndTwoPerShow() {
         let shelf = makeShelf(
             [

@@ -99,6 +99,35 @@ extension Library {
         }
     }
 
+    /// Find the RSS feed for an imported show. The name must match, and the feed has to carry
+    /// episodes already in the library, so a copycat or a namesake is never linked.
+    func linkFeed(_ show: Podcast) async throws -> Bool {
+        let name = Notes.plain(show.title)
+        let wanted = Discover.normalized(name)
+        let results = try await PodcastNetwork.search(name)
+        let known = Set(
+            try connection().fetch(
+                "SELECT title FROM episodes WHERE show=? ORDER BY published DESC LIMIT 400", [.text(show.id)]
+            ) { Discover.normalized(Notes.plain($0.string(0))) })
+        let matches = results.filter { Discover.normalized($0.collectionName) == wanted }
+        for candidate in matches.prefix(3) {
+            guard let feed = candidate.feedUrl, let document = try? await PodcastNetwork.fetch(feed, id: show.id)
+            else { continue }
+            guard Self.sameShow(document, known: known, author: show.author) else { continue }
+            try merge(document, into: show.id)
+            return true
+        }
+        return false
+    }
+
+    static func sameShow(_ document: FeedDocument, known: Set<String>, author: String) -> Bool {
+        if known.isEmpty {
+            return !author.isEmpty && Discover.normalized(document.show.author) == Discover.normalized(author)
+        }
+        let titles = Set(document.episodes.map { Discover.normalized(Notes.plain($0.title)) })
+        return titles.intersection(known).count >= min(2, known.count)
+    }
+
     func insertShow(_ show: Podcast) throws {
         try connection().execute(
             """

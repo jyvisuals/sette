@@ -12,12 +12,12 @@ The checked-in project is ready to use. If you change targets or add source file
 
 - Tap **Import history** and select a Pocket Casts database export ZIP or a private `.sette` file. You can also open a `.sette` file from Files.
 - To add a show, search Apple Podcasts or paste its HTTPS RSS address. The library menu is in **Feed → Shows**.
-- A Pocket Casts database export contains episode links, but can omit the RSS addresses needed to get new releases. Link a feed from its show page or prepare an enriched library on a Mac.
+- A Pocket Casts database export contains episode links, but can omit the RSS addresses needed to get new releases. Tap **Find feeds** to match them by name through Apple Podcasts, link one from its show page, or prepare an enriched library on a Mac.
 - Imports merge episodes by ID. Reimporting preserves Sette playback progress and queue edits. The existing Up Next queue comes in folded on a fresh library. Sette does not sign in to or sync changes back to Pocket Casts.
 
 ## Listen
 
-Tap the artwork or show name to open a show. Tap an episode to play it. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold for downloads and other actions. Pull down on Feed to refresh active shows, or refresh all linked subscriptions in the Shows menu.
+Tap the artwork or show name to open a show. Tap an episode to play it. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
 
 The color on the player recedes as the episode plays. Drag down to seek ahead, up to rewind, or tap time remaining for the scrubber. The wide chevron reveals scrollable show notes. Eject returns to Feed with playback and the queue intact.
 
@@ -37,7 +37,7 @@ The converter reads a copy of the SQLite database and its write-ahead log. It ex
 
 ## Privacy and network use
 
-Listening history, favorites, and recommendations are stored or computed on the device. Sette has no analytics SDK, ad network, account server, or cloud-based recommendation service. Searches send the entered text to Apple. RSS, playback, downloads, artwork, and Discover contact publishers and their hosting providers directly. Publishers can see the network requests they receive.
+Listening history, favorites, and recommendations are stored or computed on the device. Sette has no analytics SDK, ad network, account server, or cloud-based recommendation service. Searches send the entered text to Apple, and Find feeds sends show names. RSS, playback, downloads, artwork, and Discover contact publishers and their hosting providers directly. Publishers can see the network requests they receive.
 
 ## Verification
 

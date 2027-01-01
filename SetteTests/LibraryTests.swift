@@ -90,6 +90,41 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(shelf.episodes["b"]?.notes, fresh.notes)
     }
 
+    func testArchivedHalfHeardEpisodeLoadsAndFinishingIsReversible() async throws {
+        let library = Library(at: root)
+        let now = 1_800_000_000.0
+        try await library.insertShow(Podcast(id: "a", title: "Garden"))
+        try await library.insertEpisode(
+            Episode(
+                id: "b", showID: "a", title: "Chapter", published: now - 20 * .day, duration: 3600, position: 900,
+                played: now - 5 * .day, archived: true))
+        try await library.insertEpisode(
+            Episode(
+                id: "c", showID: "a", title: "Old", published: now - 200 * .day, duration: 3600, position: 900,
+                played: now - 120 * .day, archived: true))
+        let before = try await library.snapshot(now: now)
+        XCTAssertEqual(Set(before.episodes.keys), ["b"])
+        try await library.setCompleted("b", true)
+        let finished = try await library.snapshot(now: now)
+        XCTAssertTrue(finished.episodes.isEmpty)
+        try await library.setCompleted("b", false)
+        let restored = try await library.snapshot(now: now)
+        XCTAssertEqual(restored.episodes["b"], before.episodes["b"])
+    }
+
+    func testFeedLinkingNeedsSharedEpisodes() {
+        let show = Podcast(id: "a", title: "Garden", author: "Kestrel")
+        let items = ["One", "Two", "Three"].map {
+            Episode(id: $0, showID: "a", title: $0, published: 1, duration: 60)
+        }
+        let feed = FeedDocument(show: show, episodes: items)
+        XCTAssertTrue(Library.sameShow(feed, known: ["one", "two", "nine"], author: ""))
+        XCTAssertFalse(Library.sameShow(feed, known: ["one", "eight", "nine"], author: "Kestrel"))
+        XCTAssertTrue(Library.sameShow(feed, known: ["one"], author: ""))
+        XCTAssertTrue(Library.sameShow(feed, known: [], author: "kestrel"))
+        XCTAssertFalse(Library.sameShow(feed, known: [], author: ""))
+    }
+
     func testTryingAnEpisodeDoesNotSubscribeOrQueueAndReversesCleanly() async throws {
         let lib = Library(at: root)
         let show = Podcast(id: "field", title: "Fieldwork", subscribed: false)

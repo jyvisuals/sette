@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -16,16 +17,43 @@ struct SetteApp: App {
                 .preferredColorScheme(.dark)
                 .tint(Color.cream)
                 .environment(model)
-                .task { await model.start() }
+                .task {
+                    await model.start()
+                    model.resumeWork()
+                }
                 .onOpenURL { url in
                     guard url.isFileURL, url.pathExtension.lowercased() == "sette" else { return }
                     Task { await model.importLibrary(url) }
                 }
                 .onChange(of: phase) { _, state in
-                    if state == .background { model.deck.save(force: true) }
-                    if state == .active && model.ready { Task { await model.reload() } }
+                    if state == .background {
+                        model.deck.save(force: true)
+                        BackgroundRefresh.schedule()
+                    }
+                    if state == .active && model.ready {
+                        Task {
+                            await model.reload()
+                            model.resumeWork()
+                        }
+                    }
                 }
         }
+        .backgroundTask(.appRefresh(BackgroundRefresh.id)) {
+            await BackgroundRefresh.schedule()
+            await model.start()
+            await model.refreshIfDue()
+        }
+    }
+}
+
+/// iOS decides when this runs, usually around the times the app gets opened.
+@MainActor enum BackgroundRefresh {
+    nonisolated static let id = "com.jyvisuals.sette.refresh"
+
+    static func schedule() {
+        let request = BGAppRefreshTaskRequest(identifier: id)
+        request.earliestBeginDate = Date.now.addingTimeInterval(2 * 3600)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }
 

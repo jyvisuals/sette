@@ -38,6 +38,10 @@ final class Session {
     private(set) var triedDiscovery = false
     private(set) var refreshing = false
     private(set) var refreshStatus = ""
+    private(set) var quietRefresh = false
+    private(set) var linking = false
+    private(set) var linkStatus = ""
+    private(set) var linkTried = Set(UserDefaults.standard.stringArray(forKey: "linkTried") ?? [])
     var page: Page = .feed
     var showsMode = false
     var path: [Destination] = []
@@ -206,6 +210,45 @@ final class Session {
         }
     }
 
+    /// Mark an episode played, from the player or a row, with a way back.
+    func finish(_ item: Episode) {
+        let oldNext = shelf.next
+        let oldLegacy = shelf.previousQueue
+        if let current = deck.episode, current.id == item.id, let show = deck.show, !current.completed {
+            let wasPlaying = deck.playing
+            deck.complete()
+            if deck.episode?.id == current.id { playerVisible = false }
+            notify("Finished") { [weak self] in
+                guard let self else { return }
+                deck.load(
+                    current, show: show, source: localAudio ?? downloads.url(for: current), autoplay: wasPlaying)
+                shelf.next = oldNext
+                shelf.previousQueue = oldLegacy
+                enqueue { library in
+                    try await library.saveProgress(current)
+                    try await library.changeQueue(oldNext, legacy: oldLegacy)
+                }
+            }
+            return
+        }
+        let next = oldNext.filter { $0 != item.id }
+        let legacy = oldLegacy.filter { $0 != item.id }
+        shelf.next = next
+        shelf.previousQueue = legacy
+        enqueue { library in
+            try await library.setCompleted(item.id, true)
+            try await library.changeQueue(next, legacy: legacy)
+        }
+        notify("Marked as played") { [weak self] in
+            self?.shelf.next = oldNext
+            self?.shelf.previousQueue = oldLegacy
+            self?.enqueue { library in
+                try await library.setCompleted(item.id, false)
+                try await library.changeQueue(oldNext, legacy: oldLegacy)
+            }
+        }
+    }
+
     private func finished(_ episode: Episode, autoplay: Bool) {
         let next = shelf.next.filter { $0 != episode.id }
         let legacy = shelf.previousQueue.filter { $0 != episode.id }
@@ -287,14 +330,23 @@ final class Session {
         downloads.toggle(episode) { [weak self] text in self?.notify(text) }
     }
 
-    func refresh(_ shows: [Podcast]) async {
-        guard !refreshing, !offlineFixture else { return }
+    /// A quiet refresh runs on its own and only speaks up through new rows in the Feed.
+    /// Returns whether any publisher answered, so an offline attempt can be tried again soon.
+    @discardableResult
+    func refresh(_ shows: [Podcast], quiet: Bool = false) async -> Bool {
+        guard !offlineFixture else { return false }
+        if refreshing {
+            // A pull during a quiet refresh should show that one’s progress.
+            if !quiet { quietRefresh = false }
+            return false
+        }
         let sources = shows.filter { !$0.feed.isEmpty }
         guard !sources.isEmpty else {
-            if !shows.isEmpty { notify("Link an RSS feed on a show to refresh it.") }
-            return
+            if !shows.isEmpty && !quiet { notify("Link an RSS feed on a show to refresh it.") }
+            return false
         }
         refreshing = true
+        quietRefresh = quiet
         defer {
             refreshing = false
             refreshStatus = ""
@@ -316,7 +368,9 @@ final class Session {
             new += outcomes.compactMap { $0 }.reduce(0, +)
             failed += outcomes.filter { $0 == nil }.count
         }
-        await reload()
+        if new > 0 || !quietRefresh { await reload() }
+        let reached = failed < sources.count && !Task.isCancelled
+        guard !quietRefresh else { return reached }
         if failed == sources.count {
             notify("Couldn’t reach the feeds. Your library is still here.")
         } else if failed > 0 {
@@ -324,6 +378,82 @@ final class Session {
         } else {
             notify(new == 0 ? "Up to date" : "\(new) new \(new == 1 ? "episode" : "episodes")")
         }
+        return reached
+    }
+
+    /// Shows worth checking often: everything the listener still plays.
+    var awakeShows: [Podcast] {
+        let all = shelf.subscriptions
+        let now = Date.now.timeIntervalSince1970
+        let awake = all.filter { !$0.asleep(at: now) }
+        return awake.isEmpty ? all : awake
+    }
+
+    /// Check for new episodes at most once an hour. Sleeping shows are checked once a day, so a
+    /// show that comes back after years is still noticed.
+    func refreshIfDue() async {
+        guard ready, !offlineFixture, !refreshing, !shelf.isEmpty else { return }
+        let defaults = UserDefaults.standard
+        let now = Date.now.timeIntervalSince1970
+        guard now - defaults.double(forKey: "lastAutoRefresh") > 3600 else { return }
+        if await refresh(awakeShows, quiet: true) { defaults.set(now, forKey: "lastAutoRefresh") }
+        guard !Task.isCancelled, now - defaults.double(forKey: "lastFullRefresh") > .day else { return }
+        let awake = Set(awakeShows.map(\.id))
+        let sleeping = shelf.subscriptions.filter { !awake.contains($0.id) }
+        if await refresh(sleeping, quiet: true) { defaults.set(now, forKey: "lastFullRefresh") }
+    }
+
+    /// Pick up anything that should happen by itself when the app is open.
+    func resumeWork() {
+        Task { await refreshIfDue() }
+        if UserDefaults.standard.bool(forKey: "linkingFeeds") { Task { await linkFeeds() } }
+    }
+
+    var unlinkedShows: [Podcast] { offlineFixture ? [] : shelf.subscriptions.filter(\.feed.isEmpty) }
+    var showsToLink: [Podcast] { unlinkedShows.filter { !linkTried.contains($0.id) } }
+
+    /// Runs only after the listener asks, because it sends show names to Apple. Shows they
+    /// play go first. Apple limits searches, so this goes slowly and picks up where it left off.
+    func linkFeeds(retry: Bool = false) async {
+        guard !linking, !offlineFixture else { return }
+        linking = true
+        defer {
+            linking = false
+            linkStatus = ""
+        }
+        let defaults = UserDefaults.standard
+        defaults.set(true, forKey: "linkingFeeds")
+        if retry { linkTried = [] }
+        let now = Date.now.timeIntervalSince1970
+        let waiting = showsToLink
+        guard !waiting.isEmpty else {
+            defaults.set(false, forKey: "linkingFeeds")
+            return
+        }
+        let ordered = waiting.filter { !$0.asleep(at: now) } + waiting.filter { $0.asleep(at: now) }
+        var linked = 0
+        var failures = 0
+        for (index, show) in ordered.enumerated() {
+            linkStatus = "Linking \(index + 1) of \(ordered.count)"
+            do {
+                if try await library.linkFeed(show) { linked += 1 }
+                linkTried.insert(show.id)
+                defaults.set(Array(linkTried), forKey: "linkTried")
+                failures = 0
+            } catch {
+                failures += 1
+                if failures == 3 {
+                    await reload()
+                    notify("Linking paused. It’ll pick up again next time you open Sette.")
+                    return
+                }
+            }
+            if index % 5 == 4 { await reload() }
+            try? await Task.sleep(for: .seconds(3.2))
+        }
+        await reload()
+        if showsToLink.isEmpty { defaults.set(false, forKey: "linkingFeeds") }
+        notify("Linked \(linked) of \(ordered.count) shows")
     }
 
     func loadNotes(_ episode: Episode, show: Podcast) async {

@@ -236,6 +236,12 @@ final class Deck {
         updateSystem()
     }
 
+    /// The listener’s own Finish. Moves on exactly as reaching the end would.
+    func complete() {
+        player.pause()
+        finish()
+    }
+
     private func finish() {
         guard var item = episode, !item.completed else { return }
         let wasPlaying = playing

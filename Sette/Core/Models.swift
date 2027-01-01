@@ -120,6 +120,14 @@ struct Episode: Identifiable, Hashable, Sendable {
         !completed && fraction >= 0.03 && fraction < 0.97 && remaining(speed: speed) >= 180
     }
 
+    /// Stopped in the credits. Don't offer it again as if it were new.
+    func nearlyFinished(speed: Double) -> Bool {
+        !completed && (fraction >= 0.97 || (fraction >= 0.8 && remaining(speed: speed) < 180))
+    }
+
+    /// Pocket Casts archives episodes by itself, so an archived one can still be worth resuming.
+    func recentlyPlayed(at now: Double) -> Bool { played > now - 90 * .day }
+
     var dateLabel: String {
         let days = max(0, Int((Date.now.timeIntervalSince1970 - published) / .day))
         if days < 1 { return "Today" }
@@ -195,13 +203,17 @@ enum Ranking {
                 sections[.next, default: []].append(item)
                 continue
             }
-            guard !episode.archived, !episode.completed,
+            guard !episode.completed, !episode.nearlyFinished(speed: show.speed),
                 show.subscribed || episode.sample || shelf.followed.contains(episode.guest)
             else { continue }
             let age = now - episode.published
             let kind: SectionKind
-            if episode.qualifiesForResume(speed: show.speed) && (!show.asleep(at: now) || episode.sample) {
+            if episode.qualifiesForResume(speed: show.speed) && (!show.asleep(at: now) || episode.sample)
+                && (!episode.archived || episode.recentlyPlayed(at: now))
+            {
                 kind = .resume
+            } else if episode.archived {
+                continue
             } else if age < 7 * .day {
                 kind = .week
             } else if age < 30 * .day {
