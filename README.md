@@ -41,7 +41,7 @@ Filter understands phrases like “30 minutes, light” and “an hour, serious.
 
 Downloads finish with the phone locked. The first five episodes in Next save themselves over Wi-Fi and make room again once you’ve heard them, unless you turn off **Save what’s in Next** in Downloads. **On this phone** in Filter shows what plays without a connection.
 
-When a show goes quiet, its page says since when, and whether the feed or the show stopped.
+When a show’s feed stops answering, its page says since when, with a button to try again.
 
 Once a week Sette puts a copy of the library in Files, under **On My iPhone → Sette**, and keeps the last four. **Save a copy** in the Shows menu makes one right away. Open a copy on another phone, or use **Import history**, to bring everything back. A copy can include private feed addresses and your listening history, so share it with care.
 
