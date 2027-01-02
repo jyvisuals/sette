@@ -77,7 +77,7 @@ struct PlayerView: View {
                     upright = nil
                     if model.playerVisible { model.lift.fallBack() }
                 }
-                .accessibilityAction(.escape) { model.showFeed() }
+                .accessibilityAction(.escape) { model.putAway() }
                 .onDisappear { clearStroke() }
                 .task(id: cycle?.start) {
                     guard let cycle else { return }
@@ -222,7 +222,7 @@ struct PlayerView: View {
         .simultaneousGesture(away)
     }
 
-    /// Up or down takes the whole recorder along, back to the Feed.
+    /// Up or down takes the whole recorder along, and what was there before is still there.
     private var away: some Gesture {
         DragGesture(minimumDistance: 14, coordinateSpace: .global)
             .updating($moving) { _, state, _ in state = true }
@@ -351,7 +351,7 @@ struct PlayerView: View {
             .accessibilityAction(named: "Back 15 seconds") { deck.skip(-15) }
             .accessibilityAction(named: "Show notes") { show(notes: true) }
             .accessibilityAction(named: "Open show") { model.navigate(.show(tape.show.id)) }
-            .accessibilityAction(named: "Back to Feed") { model.showFeed() }
+            .accessibilityAction(named: "Close player") { model.putAway() }
             .overlay(alignment: .topLeading) {
                 if let asking {
                     KeepTab(
@@ -469,7 +469,7 @@ struct PlayerView: View {
         DeckSounds.shared.play(.toggle)
         if DeckFeel.enabled { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1) }
         snapped = .now
-        if model.question?.kept != true { model.answer(asking, keep: true) }
+        if model.question?.kept != true { model.answer(asking, keep: true, tellAfter: 1.5) }
         UIAccessibility.post(notification: .announcement, argument: "It’s a keeper.")
     }
 
@@ -676,7 +676,7 @@ struct PlayerView: View {
         let useCase = UserDefaults.standard.object(forKey: CaseTransfer.setting) as? Bool ?? true
         if reduced || useCase {
             // Hand off to a non-interactive copy of the same deck over the live
-            // Feed. There is no system sheet slide after the lid shuts.
+            // page. Nothing slides after the lid shuts.
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) { model.eject(returning: reduced ? nil : tape) }
@@ -739,7 +739,7 @@ struct PlayerView: View {
                             distance: move.height, span: height, duration: deck.duration,
                             end: value.time.timeIntervalSinceReferenceDate))
                 } else if stroke.axis == .seek, !stroke.winds {
-                    // Up or down anywhere but on the wheels is back to the Feed.
+                    // Up or down anywhere but on the wheels puts the player away.
                     model.letGo(move, flung: value.predictedEndTranslation)
                 }
             }

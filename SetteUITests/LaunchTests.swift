@@ -175,7 +175,7 @@ import XCTest
         button("Undo").tap()
         // Without an answer, the Feed asks.
         Thread.sleep(forTimeInterval: 2.5)
-        button("transport.Eject to Feed").tap()
+        button("transport.Eject").tap()
         button("feed.keep").tap()
         XCTAssertTrue(app.staticTexts["Keeping After the Storm"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["feed.keep"].exists)
@@ -217,7 +217,7 @@ import XCTest
         name.tap()
         let tape = button("player.tape")
         XCTAssertTrue(tape.label.contains("Sounding Lines"))
-        button("transport.Eject to Feed").tap()
+        button("transport.Eject").tap()
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
         // The show is a long press away.
         button("play.episode").press(forDuration: 1.1)
@@ -239,8 +239,10 @@ import XCTest
         XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
         button("play.episode").tap()
         button("transport.play").tap()
-        button("transport.Eject to Feed").tap()
-        XCTAssertTrue(button("Episodes").isSelected)
+        button("transport.Eject").tap()
+        // Back where it was opened.
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        XCTAssertTrue(app.textFields["Find an episode"].isHittable)
         XCTAssertTrue(button("mini.toggle").label.contains("Play"))
     }
 
@@ -284,7 +286,7 @@ import XCTest
         notes.swipeRight()
         XCTAssertTrue(notes.wait(for: \.exists, toEqual: false, timeout: 8))
         XCTAssertTrue(button("player.tape").exists)
-        button("transport.Eject to Feed").tap()
+        button("transport.Eject").tap()
         XCTAssertTrue(button("Episodes").isSelected)
         image("Paused mini")
         button("mini.open").tap()
@@ -313,7 +315,7 @@ import XCTest
         button("Twin decks").tap()
         button("Done").tap()
         XCTAssertTrue(button("player.tape").exists)
-        button("transport.Eject to Feed").tap()
+        button("transport.Eject").tap()
         XCTAssertTrue(button("Episodes").isSelected)
         XCTAssertEqual(button("play.case").label, title)
         XCTAssertEqual(button("mini.toggle").label, "Pause")
@@ -335,13 +337,11 @@ import XCTest
         XCTAssertTrue(first.contains("The disappearing dunes"))
         tape.swipeLeft()
         XCTAssertTrue(tape.wait(for: \.label, toEqual: "Sounding Lines, A night aboard the last lightship", timeout: 4))
-        button("transport.Eject to Feed").tap()
-        // UIKit exposes the tab bar before the player has finished sliding off it.
+        button("transport.Eject").tap()
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
-        XCTAssertTrue(button("Episodes").isSelected)
         let discover = button("tab.Discover")
         XCTAssertTrue(discover.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        discover.tap()
+        XCTAssertTrue(discover.isSelected)
         XCTAssertEqual(button("discover.play").label, title)
         XCTAssertTrue(button("Try it").exists)
         button("discover.remix").tap()
@@ -360,9 +360,9 @@ import XCTest
         // The keys enter the accessibility tree partway through the pan.
         XCTAssertTrue(button("transport.play").wait(for: \.isHittable, toEqual: true, timeout: 5))
         Thread.sleep(forTimeInterval: 1.4)
-        button("transport.Eject to Feed").tap()
+        button("transport.Eject").tap()
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
-        XCTAssertTrue(button("Episodes").isSelected)
+        XCTAssertTrue(button("tab.Filter").isSelected)
         XCTAssertEqual(button("mini.toggle").label, "Pause")
         button("tab.Discover").tap()
         let trial = button("Try it")
@@ -374,8 +374,9 @@ import XCTest
         horizontal(button("Try it"), from: 0.86, to: 0.24)
         XCTAssertTrue(app.staticTexts["Skipped"].waitForExistence(timeout: 4))
         button("mini.open").tap()
-        button("transport.Eject to Feed").tap()
-        XCTAssertTrue(button("Episodes").isSelected)
+        button("transport.Eject").tap()
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        XCTAssertTrue(button("tab.Discover").isSelected)
         XCTAssertEqual(button("mini.toggle").label, "Pause")
     }
 }

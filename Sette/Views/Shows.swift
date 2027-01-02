@@ -568,10 +568,22 @@ struct GuestView: View {
 
 struct DownloadsView: View {
     @Environment(Session.self) var model
+    @AppStorage(Downloads.setting) private var saveNext = true
     @State private var saved: [Episode] = []
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 3) {
+                Toggle(isOn: $saveNext) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Save what’s in Next").font(.subheadline.bold())
+                        Text("The first \(Downloads.ahead), over Wi-Fi. They’re cleared once you’ve heard them.")
+                            .font(.footnote).foregroundStyle(Color.quieter)
+                    }
+                }
+                .tint(Color.tapeYellow)
+                .padding(13).background(Color.shell, in: RoundedRectangle(cornerRadius: 9))
+                .padding(.vertical, 8)
+                .onChange(of: saveNext) { model.stockUp() }
                 ForEach(saved) { item in
                     if let show = model.shelf.shows[item.showID] { EpisodeCard(episode: item, show: show) }
                 }

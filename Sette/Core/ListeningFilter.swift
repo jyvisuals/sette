@@ -10,6 +10,8 @@ enum Mood: String, CaseIterable, Identifiable {
 struct ListeningFilter: Equatable {
     var minutes: Int?
     var mood: Mood = .any
+    /// Only what will play without a connection.
+    var here = false
 
     init(minutes: Int? = nil, mood: Mood = .any) {
         self.minutes = minutes
@@ -38,6 +40,7 @@ struct ListeningFilter: Equatable {
             mood = .easy
         }
         if parts.contains(where: { ["deep", "thoughtful", "serious", "focus", "heavy"].contains($0) }) { mood = .deep }
+        here = parts.contains { ["offline", "downloaded", "saved", "phone", "plane", "flight"].contains($0) }
         let expression = try! NSRegularExpression(
             pattern: #"(\d{1,3}(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)?\b"#)
         var seconds = 0.0
@@ -51,10 +54,12 @@ struct ListeningFilter: Equatable {
 
     var label: String {
         let length = minutes.map { "\($0) minutes" } ?? "Any length"
-        return mood == .any ? length : "\(length), \(mood.rawValue.lowercased())"
+        return length + (mood == .any ? "" : ", \(mood.rawValue.lowercased())") + (here ? ", on this phone" : "")
     }
 
-    func results(_ shelf: Shelf, now: Double = Date.now.timeIntervalSince1970) -> [FeedEntry] {
+    func results(
+        _ shelf: Shelf, now: Double = Date.now.timeIntervalSince1970, isHere: (Episode) -> Bool = { _ in true }
+    ) -> [FeedEntry] {
         let target = Double(minutes ?? 0) * 60
         let entries = shelf.episodes.values.compactMap { episode -> FeedEntry? in
             guard !episode.completed, !episode.archived, !episode.removed, let show = shelf.shows[episode.showID],
@@ -62,6 +67,7 @@ struct ListeningFilter: Equatable {
             else { return nil }
             guard !episode.nearlyFinished(speed: show.speed) else { return nil }
             guard mood == .any || show.deep == (mood == .deep) else { return nil }
+            guard !here || isHere(episode) else { return nil }
             let remaining = episode.remaining(speed: show.speed)
             guard target == 0 || (remaining > 0 && remaining <= target + 300) else { return nil }
             return FeedEntry(episode: episode, show: show)
@@ -119,10 +125,17 @@ enum Notes {
         ] {
             result = result.replacingOccurrences(of: key, with: value)
         }
-        let regex = try! NSRegularExpression(pattern: #"&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});"#)
+        guard result.contains("&") else { return result.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let regex = try! NSRegularExpression(pattern: #"&(?:#(x[0-9a-fA-F]{1,6}|[0-9]{1,7})|([a-zA-Z]{2,8}));"#)
         let original = result as NSString
         let output = NSMutableString(string: result)
         for match in regex.matches(in: result, range: NSRange(location: 0, length: original.length)).reversed() {
+            guard match.range(at: 1).location != NSNotFound else {
+                if let letter = letters[original.substring(with: match.range(at: 2))] {
+                    output.replaceCharacters(in: match.range, with: letter)
+                }
+                continue
+            }
             let s = original.substring(with: match.range(at: 1))
             let code = s.hasPrefix("x") ? UInt32(s.dropFirst(), radix: 16) : UInt32(s)
             if let code, code > 31, let scalar = Unicode.Scalar(code) {
@@ -131,4 +144,18 @@ enum Notes {
         }
         return (output as String).trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// Letters that still get written by name in titles and notes.
+    private static let letters: [String: String] = {
+        let names = """
+            hellip … ldquo “ rdquo ” sbquo ‚ bdquo „ laquo « raquo » bull • middot · copy © reg ® trade ™ deg ° \
+            euro € pound £ cent ¢ yen ¥ sect § times × frac12 ½ iexcl ¡ iquest ¿ shy \u{AD} \
+            aacute á agrave à acirc â auml ä aring å atilde ã aelig æ ccedil ç eacute é egrave è ecirc ê euml ë \
+            iacute í igrave ì icirc î iuml ï ntilde ñ oacute ó ograve ò ocirc ô ouml ö otilde õ oslash ø oelig œ \
+            uacute ú ugrave ù ucirc û uuml ü szlig ß yacute ý \
+            Aacute Á Agrave À Acirc Â Auml Ä Aring Å Atilde Ã AElig Æ Ccedil Ç Eacute É Egrave È Ecirc Ê Euml Ë \
+            Iacute Í Ntilde Ñ Oacute Ó Ouml Ö Oslash Ø Uacute Ú Uuml Ü
+            """.split(separator: " ").map(String.init)
+        return Dictionary(uniqueKeysWithValues: stride(from: 0, to: names.count - 1, by: 2).map { (names[$0], names[$0 + 1]) })
+    }()
 }

@@ -170,7 +170,19 @@ private struct FeedRefreshStatus: View {
     @Environment(Session.self) var model
 
     var body: some View {
-        if model.refreshing && !model.quietRefresh {
+        if model.offline {
+            Button { model.setPage(.filter) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "wifi.slash").font(.caption)
+                    Text("No connection. See what’s on this phone").font(.footnote.weight(.semibold))
+                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.7)
+                }
+                .foregroundStyle(Color.cream)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .padding(.horizontal, 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else if model.refreshing && !model.quietRefresh {
             HStack {
                 ProgressView().controlSize(.mini)
                 Text(model.refreshStatus).font(.caption).foregroundStyle(Color.quieter)

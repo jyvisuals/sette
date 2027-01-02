@@ -5,6 +5,8 @@ struct FeedDocument: Sendable {
     var episodes: [Episode]
     var etag = ""
     var modified = ""
+    /// Something in it can’t be read. These are the episodes that came before that.
+    var partial = false
 }
 
 struct DirectoryResult: Identifiable, Codable, Sendable {
@@ -64,9 +66,12 @@ enum PodcastNetwork {
         guard size > 0, size <= 32 * 1024 * 1024 else { throw LibraryError.oversized }
         let data = try Data(contentsOf: location, options: .mappedIfSafe)
         try Task.checkCancellation()
-        var result = try RSSParser().parse(data, feed: url.absoluteString, id: id)
-        result.etag = http.value(forHTTPHeaderField: "ETag") ?? ""
-        result.modified = http.value(forHTTPHeaderField: "Last-Modified") ?? ""
+        var result = try RSSParser.read(data, feed: url.absoluteString, id: id)
+        // Ask for a broken feed in full next time, in case it has been mended.
+        if !result.partial {
+            result.etag = http.value(forHTTPHeaderField: "ETag") ?? ""
+            result.modified = http.value(forHTTPHeaderField: "Last-Modified") ?? ""
+        }
         return result
     }
 }
@@ -78,15 +83,16 @@ final class RSSParser: NSObject, XMLParserDelegate {
     private var stack: [(name: String, text: String)] = []
     private var stopped = false
     private var inImage = false
-    private let iso = ISO8601DateFormatter()
-    private let rfc: [DateFormatter] = [
-        "EEE, d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm Z",
-    ].map {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = $0
-        return formatter
+
+    /// One bad character can stop the parser. Mend the usual mistakes and try again, and if that doesn’t do it,
+    /// keep what came before. The newest episodes come first.
+    static func read(_ data: Data, feed: String, id: String) throws -> FeedDocument {
+        let first = try? RSSParser().parse(data, feed: feed, id: id)
+        if let first, !first.partial { return first }
+        let second = try? RSSParser().parse(FeedRepair.mend(data), feed: feed, id: id)
+        if let second, !second.partial || second.episodes.count > (first?.episodes.count ?? 0) { return second }
+        guard let first else { throw LibraryError.invalidFeed }
+        return first
     }
 
     func parse(_ data: Data, feed: String, id: String) throws -> FeedDocument {
@@ -96,10 +102,25 @@ final class RSSParser: NSObject, XMLParserDelegate {
         parser.shouldResolveExternalEntities = false
         parser.externalEntityResolvingPolicy = .never
         parser.delegate = self
-        guard parser.parse() || stopped, !episodes.isEmpty, !show.title.isEmpty else { throw LibraryError.invalidFeed }
+        // A feed that was cut off leaves some of its elements open.
+        let whole = (parser.parse() && stack.isEmpty) || stopped
+        guard !episodes.isEmpty, !show.title.isEmpty else { throw LibraryError.invalidFeed }
+        fillInDates()
         episodes.sort { $0.published > $1.published }
         show.lastPublished = episodes.first?.published ?? 0
-        return FeedDocument(show: show, episodes: episodes)
+        return FeedDocument(show: show, episodes: episodes, partial: !whole)
+    }
+
+    /// An episode without a date goes right after the one above it. With no dates at all they stay undated.
+    private func fillInDates() {
+        guard episodes.contains(where: { $0.published > 0 }) else { return }
+        for n in episodes.indices where episodes[n].published == 0 {
+            if n > 0 {
+                episodes[n].published = episodes[n - 1].published - 1
+            } else if let next = episodes.first(where: { $0.published > 0 }) {
+                episodes[n].published = next.published + 1
+            }
+        }
     }
 
     func parser(
@@ -157,9 +178,9 @@ final class RSSParser: NSObject, XMLParserDelegate {
         let value = content.trimmingCharacters(in: .whitespacesAndNewlines)
         if item != nil {
             switch name {
-            case "title" where item?.title.isEmpty == true: item?.title = String(value.prefix(2048))
+            case "title" where item?.title.isEmpty == true: item?.title = Self.words(value, limit: 2048)
             case "pubdate", "published", "dc:date", "updated":
-                if item?.published == 0 { item?.published = date(value)?.timeIntervalSince1970 ?? 0 }
+                if item?.published == 0 { item?.published = FeedDate.read(value) ?? 0 }
             case "itunes:duration", "duration":
                 let length = Self.duration(value)
                 item?.duration = length
@@ -180,8 +201,8 @@ final class RSSParser: NSObject, XMLParserDelegate {
             }
         } else {
             switch name {
-            case "title" where !inImage && show.title.isEmpty: show.title = String(value.prefix(500))
-            case "itunes:author", "author": if show.author.isEmpty { show.author = String(value.prefix(500)) }
+            case "title" where !inImage && show.title.isEmpty: show.title = Self.words(value, limit: 500)
+            case "itunes:author", "author": if show.author.isEmpty { show.author = Self.words(value, limit: 500) }
             case "image": inImage = false
             case "url" where inImage && show.artwork.isEmpty: show.artwork = value
             default: break
@@ -189,11 +210,10 @@ final class RSSParser: NSObject, XMLParserDelegate {
         }
     }
 
-    private func date(_ value: String) -> Date? {
-        for parser in rfc {
-            if let date = parser.date(from: value) { return date }
-        }
-        return iso.date(from: value)
+    /// Some titles are encoded twice, and would show their codes.
+    private static func words(_ value: String, limit: Int) -> String {
+        let text = String(value.prefix(limit))
+        return text.contains("&") && text.contains(";") ? Notes.plain(text) : text
     }
 
     static func duration(_ value: String) -> Double {

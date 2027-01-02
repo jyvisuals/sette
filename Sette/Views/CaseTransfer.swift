@@ -512,8 +512,12 @@ struct CaseReturn: View {
                 targets.mini.map { geo[$0] }
                 ?? CGRect(
                     x: 14, y: geo.size.height - 110, width: 104, height: 34)
+            // Everything above the bar, on a page that doesn’t say where its list begins.
+            let open = CGRect(x: 0, y: 50, width: geo.size.width, height: max(0, mini.midY - RecorderBar.height / 2 - 50))
+            // A row under another page can’t take a case back.
             let destination = CaseTargets.destination(
-                row: targets.row.map { geo[$0] }, viewport: targets.viewport.map { geo[$0] } ?? .zero, mini: mini)
+                row: model.path.isEmpty ? targets.row.map { geo[$0] } : nil,
+                viewport: targets.viewport.map { geo[$0] } ?? open, mini: mini)
             PlayerView(
                 landing: CaseLanding(
                     tape: tape,

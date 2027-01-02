@@ -43,10 +43,10 @@ struct MechanicalKeys: View {
                 } icon: {
                     SkipMark(ahead: true, rotation: forward)
                 }
-                key("Eject to Feed", width: width, sound: nil, action: eject) {
+                key("Eject", width: width, sound: nil, action: eject) {
                     Image(systemName: "eject.fill").font(.system(size: 18, weight: .bold))
                 }
-                .accessibilityHint("Keeps the current episode and playback state.")
+                .accessibilityHint("Puts the player away. The episode stays where it is, and keeps playing.")
             }
             .padding(.horizontal, 3).padding(.top, 3)
         }

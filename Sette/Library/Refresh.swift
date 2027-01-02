@@ -53,13 +53,17 @@ extension Library {
             let people = try db.fetch("SELECT name FROM followed") { $0.string(0) }
             var added = 0
             let last = previous?.0 ?? 0
-            let latest = max(last, document.show.lastPublished)
-            for var item in document.episodes {
+            let now = Date.now.timeIntervalSince1970
+            // A date in the future would keep everything after it out of the Feed.
+            let latest = max(last, min(document.show.lastPublished, now))
+            for (place, var item) in document.episodes.enumerated() {
                 let title = item.title.lowercased()
                 if item.guest.isEmpty {
                     item.guest = people.first { title.contains($0.lowercased()) } ?? ""
                 }
-                let byTitle = titles[title]?.first { abs($0.date - item.published) < 36 * 3600 }?.id
+                let byTitle = titles[title]?.first {
+                    $0.date == 0 || item.published == 0 || abs($0.date - item.published) < 36 * 3600
+                }?.id
                 if let existing = guids[item.guid] ?? audio[item.audio] ?? byTitle {
                     try db.execute(
                         """
@@ -67,17 +71,23 @@ extension Library {
                           notes=CASE WHEN length(coalesce(notes,''))<length(?) THEN ? ELSE notes END,
                           guid=coalesce(nullif(?,''),guid), link=coalesce(nullif(?,''),link),
                           guest=coalesce(nullif(?,''),guest), duration=CASE WHEN duration=0 THEN ? ELSE duration END,
-                          stated=CASE WHEN ?>0 THEN ? ELSE stated END
+                          stated=CASE WHEN ?>0 THEN ? ELSE stated END,
+                          archived=CASE WHEN coalesce(published,0)=0 AND played=0 AND ?>? THEN 0 ELSE archived END,
+                          published=CASE WHEN coalesce(published,0)=0 THEN ? ELSE published END
                         WHERE id=?
                         """,
                         [
                             .text(item.audio), .text(item.notes), .text(item.notes), .text(item.guid),
                             .text(item.link), .text(item.guest), .real(item.duration),
-                            .real(item.stated), .real(item.stated), .text(existing),
+                            .real(item.stated), .real(item.stated),
+                            // It was filed as old while its date couldn’t be read.
+                            .real(item.published), .real(now - 14 * .day), .real(item.published), .text(existing),
                         ])
                     continue
                 }
                 item.showID = target
+                // No dates anywhere in this feed. It’s as old as the day it turned up.
+                if item.published == 0 { item.published = last > 0 ? now : now - Double(place) * .day }
                 // A feed can contain years of back catalog. Don't flood the Feed on first sync.
                 item.archived = (last > 0 && item.published < last - .day) || (last == 0 && added >= 20)
                 if last > 0 && item.published == latest && latest - last >= 365 * .day {

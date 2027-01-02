@@ -84,6 +84,7 @@
 		F38E2216C99734D43FDFE042 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1EA8096F15A7F522C01C8BC8 /* Assets.xcassets */; };
 		FA9C9846406253BB91360612 /* SimulatorFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3405F83AB5C127537E4D1011 /* SimulatorFixtures.swift */; };
 		FFCCFF5764DB6CB4E9FECC5D /* Database.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50817F753FEFAFE32C41F5EE /* Database.swift */; };
+		EE7216F58CEDD74ABD378BC6 /* FeedRepair.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39BAA069CAC5E50CCCCF55F6 /* FeedRepair.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -128,6 +129,7 @@
 		465939E8AB7624F8EA8D7A87 /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
 		4B9B9FB4E4F068097C04C096 /* ZIPFoundation-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ZIPFoundation-LICENSE.txt"; sourceTree = "<group>"; };
 		50817F753FEFAFE32C41F5EE /* Database.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Database.swift; sourceTree = "<group>"; };
+		39BAA069CAC5E50CCCCF55F6 /* FeedRepair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedRepair.swift; sourceTree = "<group>"; };
 		51401B7A62A9EAC582F7648E /* Import.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Import.swift; sourceTree = "<group>"; };
 		52BA31E814016E9BFCC7A74F /* EpisodeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeCard.swift; sourceTree = "<group>"; };
 		5521D9C885B26A7703411B4E /* LaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>"; };
@@ -304,6 +306,7 @@
 			isa = PBXGroup;
 			children = (
 				50817F753FEFAFE32C41F5EE /* Database.swift */,
+				39BAA069CAC5E50CCCCF55F6 /* FeedRepair.swift */,
 				51401B7A62A9EAC582F7648E /* Import.swift */,
 				45A160ADA76FB23208915AAE /* Library.swift */,
 				B88BCF0A31A5281E27BAE3CB /* Refresh.swift */,
@@ -541,6 +544,7 @@
 				BCC6778673DB331BF860FEA8 /* CassetteFace.swift in Sources */,
 				76D35B087DFA786E8A061941 /* CassettePrint.swift in Sources */,
 				FFCCFF5764DB6CB4E9FECC5D /* Database.swift in Sources */,
+				EE7216F58CEDD74ABD378BC6 /* FeedRepair.swift in Sources */,
 				AB5FB33AB435C1FFE1C2FDF8 /* Deck.swift in Sources */,
 				B89A77DDBB9EF705BA0E3CE1 /* Awake.swift in Sources */,
 				B506011ACB708161B17841F2 /* Signal.swift in Sources */,

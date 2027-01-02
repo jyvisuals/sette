@@ -98,6 +98,7 @@ final class Session {
             guard let self, playerVisible, UIApplication.shared.applicationState == .active else { return }
             DeckSounds.shared.play(.forward)
         }
+        downloads.tell = { [weak self] text in self?.notify(text) }
         deck.onWake = { [weak self] in
             guard let self, let episode = deck.episode, let show = deck.show else { return }
             play(episode, show: show, autoplay: true)
@@ -111,11 +112,34 @@ final class Session {
             guard !SimulatorFixtures.enabled else { return }
         #endif
         deck.connect()
+        downloads.connect()
+        Signal.shared.listen { [weak self] in
+            Task { @MainActor in self?.connectionChanged() }
+        }
         Task {
             guard let (episode, show) = try? await library.lastTape(), deck.episode == nil else { return }
             deck.park(episode, show: show)
             showCover(show)
         }
+    }
+
+    /// No connection, so only what’s on the phone will play.
+    private(set) var offline = false
+
+    private func connectionChanged() {
+        offline = !Signal.shared.connected
+        stockUp()
+    }
+
+    /// Save what’s next, and clear what has been heard.
+    func stockUp() {
+        guard ready, !offlineFixture else { return }
+        downloads.stock(shelf.next.compactMap { shelf.episodes[$0] }, playing: deck.currentID)
+    }
+
+    /// Plays without a connection: saved, or still around from the last time.
+    func isHere(_ episode: Episode) -> Bool {
+        downloads.saved.contains(episode.id) || EpisodeCopy.file(episode.id) != nil
     }
 
     /// For the lock screen and the car, also when the player is closed.
@@ -139,6 +163,7 @@ final class Session {
         #endif
         await reload()
         ready = true
+        stockUp()
         #if targetEnvironment(simulator)
             if offlineFixture {
                 let args = ProcessInfo.processInfo.arguments
@@ -172,6 +197,7 @@ final class Session {
             shelf = data
             feed = ranked
             revision += 1
+            stockUp()
             if !offlineFixture && !data.isEmpty {
                 guestIndex?.cancel()
                 let cards = Array(ranked.flatMap(\.visible).prefix(32))
@@ -214,6 +240,9 @@ final class Session {
             picks = []
             triedDiscovery = false
             discoveryDay = nil
+            path = []
+            page = .feed
+            showsMode = false
             eject()
             notify("\(counts.subscriptions) shows · \(counts.episodes.formatted()) episodes")
         } catch {
@@ -274,23 +303,18 @@ final class Session {
     /// The door was open already, with the tape popped up. The way back starts from there.
     @ObservationIgnored var returnHead = 0.0
 
+    /// The tape goes back in its case, and the page that was there before is still there.
     func eject(returning tape: LoadedTape? = nil) {
         returning = tape
         question = nil
         playerPath = []
-        path = []
-        page = .feed
-        showsMode = false
         playerVisible = false
         tapeOut = true
     }
 
-    /// Put the player away and look at the Feed. The tape stays in the deck, and keeps playing.
-    func showFeed() {
+    /// Put the player away and go on where the listener was. The tape stays in the deck, and keeps playing.
+    func putAway() {
         question = nil
-        path = []
-        page = .feed
-        showsMode = false
         playerVisible = false
     }
 
@@ -298,7 +322,7 @@ final class Session {
     func letGo(_ move: CGSize, flung: CGSize) {
         if TapeStroke.leaves(move, flung: flung) {
             lift.upward = move.height < 0
-            showFeed()
+            putAway()
         } else {
             lift.fallBack()
         }
@@ -511,15 +535,19 @@ final class Session {
     /// The recorder stops asking. Without an answer, the Feed asks instead.
     func dropQuestion() { question = nil }
 
-    func answer(_ show: Podcast, keep: Bool) {
+    /// The words can wait until the tab has landed.
+    func answer(_ show: Podcast, keep: Bool, tellAfter delay: Double = 0) {
         adjustShow(show) {
             $0.subscribed = keep
             $0.trial = keep ? .kept : .none
         }
-        notify(keep ? "Keeping \(show.title)" : "Let go of \(show.title)") { [weak self] in
-            self?.adjustShow(show) {
-                $0.subscribed = true
-                $0.trial = .asked
+        Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            notify(keep ? "Keeping \(show.title)" : "Let go of \(show.title)") { [weak self] in
+                self?.adjustShow(show) {
+                    $0.subscribed = true
+                    $0.trial = .asked
+                }
             }
         }
     }
@@ -607,7 +635,7 @@ final class Session {
     }
 
     func download(_ episode: Episode) {
-        downloads.toggle(episode) { [weak self] text in self?.notify(text) }
+        downloads.toggle(episode)
     }
 
     /// A quiet refresh runs on its own and only speaks up through new rows in the Feed.
