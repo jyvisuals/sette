@@ -102,6 +102,7 @@ struct CassetteDeck: View, Animatable {
                 showName: item.show.title, shell: shell, hand: TapeStyle.hand(item.show), fill: item.fill,
                 stripOpacity: pickup?.scene.reveal ?? 1, miniature: pickup?.scene.pickup.miniature
             )
+            .environment(\.tapeLean, hinge.lean(pickup: pickup))
             .frame(width: hinge.cassetteWidth, height: height)
             .frame(height: min(height, bottom), alignment: .top)
             .clipped()

@@ -422,7 +422,10 @@ final class Session {
     /// Returning from the mini player and automatic advances never replay it.
     func playFromShelf(_ item: Episode, show: Podcast, source: TapeSource) {
         let openCase = UserDefaults.standard.object(forKey: CaseTransfer.setting) as? Bool ?? true
-        if !playerVisible,
+        // A tape that’s in the deck has left its case. The player only has to come up.
+        noticeTape()
+        let inside = deck.currentID == item.id && !tapeOut
+        if !inside, !playerVisible,
             !UIAccessibility.isReduceMotionEnabled, openCase,
             let selection = source.pickup(show: show, fill: coverFill(show))
         {
@@ -439,6 +442,18 @@ final class Session {
     @ObservationIgnored var outgoingTape: (Episode, Podcast)?
     /// Nothing is in the deck, so the next tape goes straight in.
     @ObservationIgnored var tapeOut = false
+    /// Whatever plays is in the deck, also when it was taken out before.
+    private func noticeTape() {
+        if deck.playing { tapeOut = false }
+    }
+
+    /// The player comes up with the tape that lies in the window of the bar.
+    func openPlayer() {
+        tapeOut = false
+        playerPath = []
+        playerVisible = true
+    }
+
     /// Someone picked this tape. The queue moving on by itself doesn’t count.
     @ObservationIgnored var pickedByHand = false
 
@@ -446,6 +461,7 @@ final class Session {
         _ item: Episode, show: Podcast, open: Bool = true, autoplay: Bool = true, byHand: Bool = true
     ) {
         let current = shelf.episodes[item.id] ?? item
+        noticeTape()
         if deck.episode?.id != item.id {
             if let old = deck.episode, let previous = deck.show {
                 outgoingTape = (old, colored(previous))

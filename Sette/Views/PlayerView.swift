@@ -154,7 +154,7 @@ struct PlayerView: View {
                 .ignoresSafeArea()
                 .opacity(shot?.pan ?? 1)
             VStack(spacing: 0) {
-                topPanel.offset(x: dx)
+                topPanel.offset(x: dx).modifier(AfterTheBar())
                 stage(tape, shot: shot)
                 if scrubber { timing.padding(.bottom, 8) }
                 if let error = deck.failure {
@@ -305,6 +305,7 @@ struct PlayerView: View {
                 surface(tape, width: width, height: height, pickup: pickup)
                     .accessibilityHidden(turning)
                     .overlay { if turning { turned(tape, width: width, height: height) } }
+                    .modifier(StandingUp())
                     .offset(x: shot?.recorderX ?? 0)
                 if let pickup {
                     OpenCase(tape: tape, pose: pickup.pose, scene: pickup.scene, front: true)

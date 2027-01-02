@@ -183,6 +183,12 @@ struct TapeBox {
         }
     }
 
+    /// How the front leans while it turns, along the sides of the tape as it was drawn: lying down.
+    static func lean(at angle: Double) -> CGSize {
+        let upright = CATransform3DMakeRotation(angle * .pi / 180, 0, 1, 0).lean
+        return CGSize(width: upright.height, height: -upright.width)
+    }
+
     func projection(_ side: Side, at angle: Double) -> ProjectionTransform {
         let half = depth / 2
         var transform: CATransform3D
@@ -220,6 +226,7 @@ private struct TurnedSide: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.tapeLean, side == .front ? TapeBox.lean(at: angle) : .zero)
             .projectionEffect(box.projection(side, at: angle))
             .opacity(TapeBox.shows(side, at: angle) ? 1 : 0)
     }

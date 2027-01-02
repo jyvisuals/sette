@@ -124,6 +124,10 @@ extension GraphicsContext {
         if let edge { stroke(p, with: .color(Color(hex: edge)), lineWidth: thickness) }
     }
 
+    fileprivate func plate(_ r: CGFloat, _ fill: Paint) {
+        self.fill(Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r)), with: fill)
+    }
+
     fileprivate func screws() {
         screw(20, 19, 0.32)
         screw(780, 19, 0.72)
@@ -268,13 +272,17 @@ struct ReelsWindow: View {
     let duration: Double
     var staticPack = false
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.tapeLean) private var lean
     @State private var clock: ReelClock?
+
+    /// The reels sit a little under the window.
+    private var sunk: CGSize { CGSize(width: lean.width * 5, height: lean.height * 5) }
 
     var body: some View {
         let spinning = playing && !reduced
         let reel = clock ?? ReelClock(fraction: progress, running: playing)
         ZStack {
-            ReelPacks(progress: progress)
+            ReelPacks(progress: progress, shift: sunk)
             if staticPack {
                 hubs(at: progress)
             } else {
@@ -307,10 +315,11 @@ struct ReelsWindow: View {
     private func hubs(at fraction: Double) -> some View {
         ZStack {
             ForEach([false, true], id: \.self) { right in
-                Hub()
+                let turn = reduced ? 0 : angle(right: right, fraction: fraction)
+                Hub(lean: lean.turned(by: -turn))
                     .frame(width: 120 * scale, height: 120 * scale)
-                    .rotationEffect(.radians(reduced ? 0 : angle(right: right, fraction: fraction)))
-                    .offset(x: (right ? 171.5 : -171.5) * scale)
+                    .rotationEffect(.radians(turn))
+                    .offset(x: ((right ? 171.5 : -171.5) + sunk.width) * scale, y: sunk.height * scale)
             }
         }
     }
@@ -325,15 +334,23 @@ struct ReelsWindow: View {
 
 }
 
+extension CGSize {
+    /// The same direction, measured along axes that are turned.
+    fileprivate func turned(by angle: Double) -> CGSize {
+        CGSize(width: width * cos(angle) - height * sin(angle), height: width * sin(angle) + height * cos(angle))
+    }
+}
+
 /// The tape wound on both reels.
 struct ReelPacks: View {
     let progress: Double
+    var shift = CGSize.zero
 
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 478, y: size.height / 135)
             g.box(0, 0, 478, 135, 0, g.wash(0, 135, "#16141B", "#413C3D", "#71635A", "#393238", "#15151B"))
-            g.translateBy(x: 67.5, y: 67.5)
+            g.translateBy(x: 67.5 + shift.width, y: 67.5 + shift.height)
             Self.drawRoll(g, fill: 1 - progress)
             g.translateBy(x: 343, y: 0)
             Self.drawRoll(g, fill: progress)
@@ -357,17 +374,84 @@ struct ReelPacks: View {
     }
 }
 
+/// The cog in the middle of a reel. It’s a hole through the tape, so from an angle you see its walls, the sides
+/// of its teeth, and the spindle standing in it.
 struct Hub: View {
+    /// Along the hub’s own axes, which turn with it.
+    var lean = CGSize.zero
+    private static let floor: CGFloat = 20
+    private static let tooth: CGFloat = 9
+    private static let cap: CGFloat = 5
+
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 120, y: size.height / 120)
             g.translateBy(x: 60, y: 60)
-            g.disc(59, "#120E13", "#100D13", 2)
+            let front = g
+            let slope = hypot(lean.width, lean.height)
+            let tilted = slope > 0.01
+            func at(_ depth: CGFloat) -> GraphicsContext {
+                var layer = front
+                layer.translateBy(x: lean.width * depth, y: lean.height * depth)
+                return layer
+            }
+            func shade(_ light: String, _ dark: String, _ depth: Double) -> GraphicsContext.Shading {
+                .color(Color(hex: light).blended(with: Color(hex: dark), amount: depth))
+            }
+
+            if tilted {
+                for step in [4.0, 3, 2, 1] { at(step * 1.7).plate(57, shade("#8C7A5E", "#3A3029", step / 4)) }
+            } else {
+                g.disc(59, "#120E13", "#100D13", 2)
+            }
             g.disc(56, "#D1BD98", "#5E5244")
             g.disc(54, "#FFF1CF", "#FFF9EB", 1)
             g.disc(51, "#F9EACA", "#AF9176", 1)
             g.disc(39, "#140F16", "#594943", 2)
-            g.disc(24, "#0B090E", "#393236")
+
+            let hole = CGRect(x: -38.2, y: -38.2, width: 76.4, height: 76.4)
+            if tilted {
+                // The wall across from you catches the light.
+                let side = CGPoint(x: lean.width / slope * 38, y: lean.height / slope * 38)
+                g.fill(
+                    Path(ellipseIn: hole),
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: Color(hex: "#A08C6E"), location: 0),
+                            .init(color: Color(hex: "#5A4A40"), location: 0.35),
+                            .init(color: Color(hex: "#1B151B"), location: 1),
+                        ]), startPoint: CGPoint(x: -side.x, y: -side.y), endPoint: side))
+            }
+            func inside(_ depth: CGFloat) -> GraphicsContext {
+                guard tilted else { return front }
+                var layer = front
+                layer.clip(to: Path(ellipseIn: hole))
+                layer.translateBy(x: lean.width * depth, y: lean.height * depth)
+                return layer
+            }
+            if tilted {
+                for depth in [5.0, 10, 15] {
+                    inside(depth).stroke(Path(ellipseIn: hole), with: .color(Color(hex: "#140E12").opacity(0.35)))
+                }
+                inside(Self.floor).plate(37.5, .color(Color(hex: "#0D0A10")))
+            }
+            var deep = inside(Self.floor)
+            deep.disc(24, "#0B090E", "#393236")
+            deep.rotate(by: .degrees(30))
+            for _ in 0..<6 {
+                deep.box(-5, -35, 10, 17, 3, .color(Color(hex: "#0D0B0F")))
+                deep.box(-4, -34, 8, 6, 2, .color(Color(hex: "#292128")))
+                deep.rotate(by: .degrees(60))
+            }
+            if tilted {
+                for step in [6.0, 5, 4, 3, 2, 1] {
+                    var layer = inside(Self.tooth * step / 6)
+                    for _ in 0..<6 {
+                        layer.box(-7, -46, 14, 19, 3, shade("#B7A27C", "#544639", step / 6))
+                        layer.rotate(by: .degrees(60))
+                    }
+                }
+            }
             for tooth in 0..<6 {
                 g.box(-7, -46, 14, 19, 3, .color(Color(hex: "#FFF0CE")))
                 var arc = Path()
@@ -375,15 +459,18 @@ struct Hub: View {
                     center: .zero, radius: 45, startAngle: .degrees(-81), endAngle: .degrees(-38), clockwise: false)
                 g.stroke(arc, with: .color(Color(hex: tooth == 1 ? "#AD6843" : "#AA9175")), lineWidth: 2.3)
                 g.box(-1.65, -47.65, 3.3, 3.3, 1.65, .color(Color(hex: "#907B6C")))
-                g.rotate(by: .degrees(30))
-                g.box(-5, -35, 10, 17, 3, .color(Color(hex: "#0D0B0F")))
-                g.box(-4, -34, 8, 6, 2, .color(Color(hex: "#292128")))
-                g.rotate(by: .degrees(30))
+                g.rotate(by: .degrees(60))
             }
-            g.disc(18, "#241F25", "#605450")
-            g.disc(14, "#121015", "#0C0B0F", 2)
-            g.box(-7, -7, 14, 14, 7, g.wash(-6, 6, "#C9B398", "#7D716A", "#3F3533", "#9D856F"), .color(.black))
-            g.disc(2.2, "#211923")
+            if tilted {
+                for step in [5.0, 4, 3, 2, 1] {
+                    at(Self.cap + step * 2.2).plate(18, shade("#4A4145", "#17131A", step / 5))
+                }
+            }
+            let cap = at(tilted ? Self.cap : 0)
+            cap.disc(18, "#241F25", "#605450")
+            cap.disc(14, "#121015", "#0C0B0F", 2)
+            cap.box(-7, -7, 14, 14, 7, cap.wash(-6, 6, "#C9B398", "#7D716A", "#3F3533", "#9D856F"), .color(.black))
+            cap.disc(2.2, "#211923")
             g.box(-6, -55, 12, 15, 2, .color(Color(hex: "#CD4520")))
         }
     }
