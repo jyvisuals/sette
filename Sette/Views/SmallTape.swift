@@ -92,7 +92,7 @@ private struct CaseReels: View {
 
     private nonisolated static func file(_ key: String) -> URL {
         // Count up when the drawing changes, so old pictures aren’t used again.
-        let name = SHA256.hash(data: Data("2|\(key)".utf8)).map { String(format: "%02x", $0) }.joined()
+        let name = SHA256.hash(data: Data("3|\(key)".utf8)).map { String(format: "%02x", $0) }.joined()
         return folder.appendingPathComponent(name).appendingPathExtension("png")
     }
 

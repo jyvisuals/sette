@@ -133,9 +133,18 @@ import XCTest
 
     func testOpeningShowsAndEpisodes() {
         launch()
-        let showButton = button("open.show")
+        // A tap on the show’s name plays the episode, like a tap anywhere else in the row.
+        let name = app.staticTexts["Sounding Lines"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
         image("Feed")
-        showButton.tap()
+        name.tap()
+        let tape = button("player.tape")
+        XCTAssertTrue(tape.label.contains("Sounding Lines"))
+        button("transport.Eject to Feed").tap()
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        // The show is a long press away.
+        button("play.episode").press(forDuration: 1.1)
+        button("Open show").tap()
         XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["transport.play"].exists)
         image("Show")
@@ -263,6 +272,10 @@ import XCTest
         discover.tap()
         XCTAssertEqual(button("discover.play").label, title)
         XCTAssertTrue(button("Try it").exists)
+        button("discover.remix").tap()
+        XCTAssertTrue(
+            button("discover.play").wait(for: \.label, toEqual: "Play A print made from rain", timeout: 5))
+        image("Remixed")
     }
 
     func testFiltersAndDiscover() {

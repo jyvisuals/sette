@@ -214,9 +214,7 @@ final class Session {
     }
 
     /// Nil when the cover decides for itself.
-    func coverFill(_ show: Podcast) -> Double? {
-        coverFills[show.id] ?? (show.title == "Search Engine" ? 1 : nil)
-    }
+    func coverFill(_ show: Podcast) -> Double? { coverFills[show.id] }
 
     func setCoverFill(_ value: Double?, for show: Podcast) {
         coverFills[show.id] = value
@@ -621,11 +619,47 @@ final class Session {
         guard !loadingPicks, !offlineFixture, force || day != discoveryDay else { return }
         loadingPicks = true
         defer { loadingPicks = false }
-        let result = await Discover.suggestions(for: shelf)
+        let result = await mix()
         guard !Task.isCancelled else { return }
-        picks = result.filter { !shelf.dismissed.contains($0.id) }
+        picks = result
         triedDiscovery = true
         discoveryDay = day
+    }
+
+    private func mix() async -> [Pick] {
+        let finished = (try? await library.finished(since: Date.now.timeIntervalSince1970 - 90 * .day)) ?? []
+        return await Discover.suggestions(for: shelf, finished: finished, remix: remixes, besides: mixed)
+            .filter { !shelf.dismissed.contains($0.id) }
+    }
+
+    private(set) var remixing = false
+    @ObservationIgnored private var remixes = 0
+    /// Shows that had a turn on an earlier mix.
+    @ObservationIgnored private var mixed: Set<String> = []
+
+    /// A new mix, without the shows from the last ones. Once they have all had a turn, it starts over.
+    func remix() async {
+        guard !remixing, !loadingPicks, !picks.isEmpty else { return }
+        remixing = true
+        defer { remixing = false }
+        guard !offlineFixture else {
+            picks.append(picks.removeFirst())
+            return
+        }
+        let old = picks
+        mixed.formUnion(old.map(\.id))
+        remixes += 1
+        var new = await mix()
+        if new.count < 5 {
+            mixed = Set((old + new).map(\.id))
+            new += await mix().prefix(5 - new.count)
+        }
+        guard !new.isEmpty else {
+            notify("Couldn’t make a new mix. Check your connection.")
+            return
+        }
+        picks = new
+        discoveryDay = Int(Date.now.timeIntervalSince1970 / .day)
     }
 
     func decide(_ pick: Pick, tryIt: Bool) {

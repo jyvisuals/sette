@@ -157,7 +157,7 @@ final class LibraryTests: XCTestCase {
         let show = Podcast(id: "field", title: "Fieldwork", subscribed: false)
         let item = Episode(
             id: "owl", showID: show.id, title: "A call", published: 1_700_000_000, duration: 900, sample: true)
-        let pick = Pick(id: "one", show: show, episode: item, reason: "One short field recording")
+        let pick = Pick(id: "one", show: show, episode: item, why: "One short field recording")
         try await lib.decide(pick, tryIt: false)
         let skipped = try await lib.snapshot()
         XCTAssertTrue(skipped.episodes.isEmpty)
@@ -194,6 +194,64 @@ final class LibraryTests: XCTestCase {
             ),
         ]
         XCTAssertEqual(Discover.shortlist(records, shelf: shelf, day: 2).map(\.id), ["new"])
+        // A remix leaves out what was on the last mix.
+        XCTAssertTrue(Discover.shortlist(records, shelf: shelf, day: 2, remix: 1, besides: ["new"]).isEmpty)
+    }
+
+    func testRemixesComeInAnotherOrder() {
+        let records = (1...60).map {
+            DirectoryItem(
+                id: String(1_000_003 * $0), title: "Show \($0)", author: "", url: "https://example.org/\($0)",
+                category: ["arts", "science", "history", "comedy", "news"][$0 % 5], deep: false)
+        }
+        let first = Discover.shortlist(records, shelf: Shelf(), day: 20_000).prefix(5).map(\.id)
+        XCTAssertEqual(first, Discover.shortlist(records, shelf: Shelf(), day: 20_000).prefix(5).map(\.id))
+        XCTAssertEqual(Set(first).count, 5)
+        let second = Discover.shortlist(records, shelf: Shelf(), day: 20_000, remix: 1, besides: Set(first)).prefix(5)
+        XCTAssertTrue(Set(first).isDisjoint(with: second.map(\.id)))
+    }
+
+    func testEveryPickSaysWhy() {
+        var loved = Podcast(id: "a", title: "Deep Water", category: "Science")
+        loved.stats.finishes = 4
+        loved.stats.recent = 9000
+        loved.stats.starts = 4
+        let other = Podcast(id: "b", title: "Small Rocks", category: "Science")
+        let shelf = Shelf(shows: ["a": loved, "b": other], followed: ["Celia Lane"])
+        func pick(_ id: String, _ title: String, _ category: String) -> Pick {
+            Pick(
+                id: id, show: Podcast(id: id, title: id),
+                episode: Episode(id: id, showID: id, title: title, published: 1, duration: 1800), category: category)
+        }
+        let mix = Discover.explain(
+            [
+                pick("1", "Celia Lane walks home", "arts"), pick("2", "Tide", "science"), pick("3", "Silt", "science"),
+                pick("4", "Jokes", "comedy"),
+            ], shelf: shelf)
+        XCTAssertEqual(
+            mix.map(\.why),
+            [
+                "Because Celia Lane is on it", "Because you finished 4 of Deep Water lately",
+                "Because you follow 2 science shows", "A wild card. You don’t follow any comedy shows",
+            ])
+    }
+
+    func testATopicTheyJustFinishedIsTheReason() throws {
+        let finished = [
+            Finished(title: "The coldest day of the year", showID: "a"),
+            Finished(title: "What an octopus knows", showID: "b"),
+        ]
+        // Some simulators come without the word lists.
+        try XCTSkipIf(Discover.topics(in: "What an octopus knows")["octopus"] == nil, "Can’t tell nouns here")
+        XCTAssertNil(Discover.topics(in: "The day of the story")["story"])
+        let pick = Pick(
+            id: "1", show: Podcast(id: "1", title: "Sea"),
+            episode: Episode(
+                id: "1", showID: "1", title: "The octopus who came to dinner", published: 1, duration: 1800),
+            category: "science")
+        XCTAssertEqual(
+            Discover.explain([pick], shelf: Shelf(), finished: finished).first?.why,
+            "More about octopus, after “What an octopus knows”")
     }
 
     func testRSSAndNotes() throws {

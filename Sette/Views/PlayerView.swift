@@ -39,7 +39,7 @@ struct PlayerView: View {
             GeometryReader { geo in
                 TimelineView(.animation) { frame in
                     let shot = CaseTransfer(
-                        pickup: CasePickup(frame: landing.frame, page: nil),
+                        pickup: landing.pickup,
                         elapsed: frame.date.timeIntervalSince(landing.start), width: geo.size.width, reversing: true)
                     recorder(landing.tape, geo: geo, shot: shot)
                 }

@@ -186,7 +186,8 @@ struct SwipeReveal<Content: View>: View {
 
 enum CardSize { case lead, standard, slim }
 
-/// A tape, the podcast and the title. On a show’s own page, the title and when it came out.
+/// A tape case, the podcast and the title. On a show’s own page, the title and when it came out.
+/// A tap anywhere plays it. The show is a long press away.
 struct EpisodeCard: View {
     @Environment(Session.self) private var model
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -284,7 +285,7 @@ struct EpisodeCard: View {
                 .accessibilityLabel("Downloaded")
         }
         if model.downloads.queued.contains(episode.id) { ProgressView().controlSize(.mini) }
-        if !taped && selected && model.deck.playing {
+        if selected && model.deck.playing {
             Reels(playing: true).foregroundStyle(Color.cream).scaleEffect(0.8).frame(height: 14)
         }
     }
@@ -306,7 +307,7 @@ struct EpisodeCard: View {
 
     private var tape: some View {
         Button(action: playFromTap) {
-            HorizontalCase(show: show, episode: episode, width: slim ? 62 : (full ? 142 : 98))
+            TapeCase(show: show, width: slim ? 62 : (full ? 142 : 98))
                 .caseSlot(for: episode.id)
                 .background { TapeSource.Marker(source: source) }
                 .frame(minHeight: 44).contentShape(Rectangle())
@@ -318,21 +319,11 @@ struct EpisodeCard: View {
 
     private var name: some View {
         HStack(spacing: 6) {
-            Button {
-                if interaction.acceptsTap { model.navigate(.show(show.id)) }
-            } label: {
-                Text(show.title)
-                    .font(show.lettering(full ? .subheadline : .footnote, .bold))
-                    .foregroundStyle(TapeStyle.matte(show.tint).blended(with: .white, amount: 0.62))
-                    .lineLimit(dynamicType.isAccessibilitySize ? 3 : 1)
-                    .multilineTextAlignment(.leading)
-                    // Small words, but a full-size place to tap.
-                    .padding(.vertical, 9).padding(.trailing, 12).contentShape(Rectangle()).padding(.vertical, -9)
-                    .padding(.trailing, -12)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open \(show.title)")
-            .accessibilityIdentifier("open.show")
+            Text(show.title)
+                .font(show.lettering(full ? .subheadline : .footnote, .bold))
+                .foregroundStyle(TapeStyle.matte(show.tint).blended(with: .white, amount: 0.62))
+                .lineLimit(dynamicType.isAccessibilitySize ? 3 : 1)
+                .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             status
         }

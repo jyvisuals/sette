@@ -29,8 +29,8 @@ struct CassettePrint: View {
         }
     }
 
-    /// Whether this cover fills the label when nobody has chosen.
-    static func fills(_ image: UIImage) async -> Bool { await PrintShop.labels.fills(image) }
+    /// Where this cover sits when it fills the label and nobody has chosen. Nil when it doesn’t fill it.
+    static func slide(_ image: UIImage) async -> Double? { await PrintShop.labels.slide(image) }
     /// Print a label ahead of time, for a tape that gets drawn in one go.
     static func prepare(_ image: UIImage, fill: Double?) async { _ = await PrintShop.labels.render(image, fill: fill) }
     nonisolated static let usualFill = 0.24
@@ -60,7 +60,8 @@ private actor PrintShop {
     private var last: (image: UIImage, artwork: CGImage, fit: CoverFit)?
     nonisolated(unsafe) private let images: NSCache<PrintKey, UIImage> = {
         let cache = NSCache<PrintKey, UIImage>()
-        cache.totalCostLimit = 12 * 1024 * 1024
+        // Each entry also keeps its cover, so this is about two screens of cases.
+        cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
 
@@ -70,7 +71,7 @@ private actor PrintShop {
         images.object(forKey: PrintKey(image, fill: fill))
     }
 
-    func fills(_ image: UIImage) -> Bool { study(image)?.fit.busy ?? false }
+    func slide(_ image: UIImage) -> Double? { study(image)?.fit.slide }
 
     private func study(_ image: UIImage) -> (artwork: CGImage, fit: CoverFit)? {
         if let last, last.image === image { return (last.artwork, last.fit) }
@@ -89,13 +90,13 @@ private actor PrintShop {
     func render(_ image: UIImage, fill: Double?) -> UIImage? {
         if let hit = cached(image, fill: fill) { return hit }
         guard !Task.isCancelled, let source = image.cgImage, let (artwork, fit) = study(image) else { return nil }
-        var slide: Double? = fit.busy ? CassettePrint.usualFill : nil
+        var slide = fit.slide
         if let fill { slide = fill < 0 ? nil : min(1, fill) }
         let original = UIImage(cgImage: artwork)
         guard !Task.isCancelled else { return nil }
         let size = jacket ? CGSize(width: 574, height: 320) : CGSize(width: 736, height: 364)
         let format = UIGraphicsImageRendererFormat()
-        format.scale = jacket ? 0.5 : 2
+        format.scale = jacket ? 0.75 : 2
         format.opaque = true
         let output = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             let context = renderer.cgContext
@@ -120,7 +121,7 @@ extension CoverFit {
     }
 
     fileprivate func jacket(_ image: UIImage) {
-        guard let title, second == nil, title.height < 0.54 else {
+        guard let title, second == nil, title.height < 0.64 else {
             image.draw(in: CGRect(x: 0, y: -127, width: 574, height: 574), blendMode: .normal, alpha: 0.33)
             image.draw(in: CGRect(x: 127, y: 0, width: 320, height: 320))
             return
@@ -191,6 +192,10 @@ extension CoverFit {
                     clip: CGRect(x: left ? 396 : 32, y: 29, width: 372, height: 364))
             }
             place(left ? 32 : 404, 29, 364)
+        } else if let side = enlarged {
+            let x = 43 - side * min(title.minX * 0.6, max(0, title.minX - 0.04))
+            place(x, 98 - side * title.midY, side)
+            if x + side < 586 { rules(x + side + 14) }
         } else if title.height > 0.316 || title.width < 0.29 {
             let side = min(264, 104 / title.height, 133 / max(0.13, title.maxY - 0.16))
             place(43, max(29 - side * 0.16, min(105 - title.midY * side, 41, 164 - side * title.maxY)), side)
@@ -258,18 +263,65 @@ private struct CoverFit {
 
     private var base = Ink(x: 240, y: 227, z: 199)
     private var title: CGRect?
+    /// The title’s lines, from the top down.
+    private var lines: [CGRect] = []
     private var second: CGRect?
     private var smoothGradient = false
     /// How much of the edge is one flat color.
     private var flat: CGFloat = 1
 
+    /// The name sits in a corner at the top and leaves one side clear.
+    private func cornered(_ title: CGRect) -> Bool {
+        title.maxY < 0.355 && (title.midX < 0.31 || title.midX > 0.69)
+    }
+
     /// A detailed picture has no plain paper to shrink into. Let it cover the whole label.
-    fileprivate var busy: Bool {
+    private var busy: Bool {
         guard flat < 0.4, !smoothGradient else { return false }
         guard let title else { return true }
         if title.height > 0.316 || title.width < 0.29 { return true }
-        let corner = title.maxY < 0.355 && (title.midX < 0.31 || title.midX > 0.69)
-        return second == nil && !corner && min(736, 683 / title.width, 110 / title.height) < 640
+        return second == nil && !cornered(title) && min(736, 683 / title.width, 110 / title.height) < 640
+    }
+
+    /// Two or more lines of large lettering.
+    private var stacked: Bool {
+        guard let title, second == nil else { return false }
+        return title.height > 0.316 && !cornered(title)
+    }
+
+    /// On plain paper a stacked name can be as large as the space above the reels. Nil when that is too small to read.
+    fileprivate var enlarged: CGFloat? {
+        guard stacked, flat >= 0.95, let title else { return nil }
+        let side = min(736, 640 / title.width, 130 / title.height)
+        return side >= 330 ? side : nil
+    }
+
+    /// How far down a cover slides when it fills the label. Pictures do, and so do names in lettering
+    /// so large that it would only fit above the reels at the size of a stamp.
+    fileprivate var slide: Double? {
+        // Nothing this tall is a line of words. It’s a face, or a row of houses.
+        if busy { return Self.slide(showing: lines.filter { $0.height <= 0.24 }) }
+        return stacked && enlarged == nil ? Self.slide(showing: lines) : nil
+    }
+
+    /// Slide the cover until its words miss the reels. The first line counts for most.
+    private static func slide(showing lines: [CGRect]) -> Double {
+        let label = CGRect(x: 32, y: 29, width: 660, height: 364)  // Up to the masking tape.
+        let reels = CGRect(x: 150, y: 166, width: 500, height: 163)
+        func area(_ box: CGRect) -> Double { box.isNull ? 0 : Double(box.width * box.height) }
+        func score(_ slide: Double) -> Double {
+            var total = -0.004 * abs(slide - CassettePrint.usualFill)
+            for (n, line) in lines.enumerated() {
+                let box = CGRect(
+                    x: 32 + 736 * line.minX, y: 29 - 372 * slide + 736 * line.minY,
+                    width: 736 * line.width, height: 736 * line.height)
+                let seen = box.intersection(label)
+                let share = seen.isNull ? 0 : (area(seen) - area(seen.intersection(reels))) / max(1, area(box))
+                total += area(line) * pow(share, 3) * (n == 0 ? 1.7 : 1)
+            }
+            return total
+        }
+        return stride(from: 0.0, through: 1, by: 0.025).max { score($0) < score($1) } ?? CassettePrint.usualFill
     }
 
     static func scan(_ image: CGImage) -> Self {
@@ -470,6 +522,12 @@ private struct CoverFit {
         let scale: CGFloat = 1 / CGFloat(side)
         let normalize = CGAffineTransform(scaleX: scale, y: scale)
         var result = Self(base: paper, title: group.applying(normalize))
+        result.lines = lines.map(\.box)
+            .filter {
+                let inside = $0.intersection(group)
+                return !inside.isNull && inside.width * inside.height > 0.6 * $0.width * $0.height
+            }
+            .sorted { $0.minY < $1.minY }.map { $0.applying(normalize) }
         if group.width > 96, group.minY < 51.2 {
             let other = ordered.first {
                 $0.box.minY > 89.6 && $0.box.width > group.width * 0.78

@@ -81,7 +81,10 @@
                     published: Date.now.timeIntervalSince1970, duration: 2200, sample: true)
                 return Pick(
                     id: String(n), show: show, episode: episode,
-                    reason: "A conversation about how landscapes change over time.")
+                    why: [
+                        "Because you finished 4 of Sounding Lines lately", "More about rain, after “The flood year”",
+                        "A wild card. You don’t follow any comedy shows",
+                    ][n])
             }
         }
     }

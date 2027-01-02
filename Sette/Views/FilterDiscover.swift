@@ -122,21 +122,55 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Discover").font(.title.weight(.heavy)).tracking(-0.8)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.leading, 4).padding(.top, 7)
-                if model.triedDiscovery && !model.loadingPicks && model.picks.isEmpty {
+                HStack {
+                    Text("Discover").font(.title.weight(.heavy)).tracking(-0.8)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if !model.picks.isEmpty || model.remixing { RemixButton() }
+                }
+                .padding(.leading, 4).padding(.top, 7)
+                if model.triedDiscovery && !model.loadingPicks && !model.remixing && model.picks.isEmpty {
                     Text("No more picks right now. Check your connection or come back later.")
                         .foregroundStyle(Color.quieter).padding(.vertical, 12)
                     Button("Look again") { Task { await model.discover(force: true) } }
                         .buttonStyle(SetteButton(wide: true))
                 } else {
-                    Mixtape(picks: model.picks)
+                    Mixtape(picks: model.remixing ? [] : model.picks, remixing: model.remixing)
                 }
             }.padding(.horizontal, 12).padding(.bottom, 18)
         }
         .refreshable { await model.discover(force: true) }
         .task { await model.discover() }
+    }
+}
+
+/// Winds back and records a new mix over the old one.
+private struct RemixButton: View {
+    @Environment(Session.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var turns = 0.0
+
+    var body: some View {
+        Button {
+            DeckSounds.shared.play(.rewind)
+            withAnimation(reduced ? nil : .easeInOut(duration: 0.9)) { turns -= 360 }
+            Task { await model.remix() }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.counterclockwise").font(.footnote.weight(.heavy))
+                    .rotationEffect(.degrees(turns))
+                Text("Remix").font(.subheadline.bold())
+            }
+            .padding(.horizontal, 14).frame(minHeight: 38)
+            .foregroundStyle(Color.backgroundInk)
+            .background(Color.paper, in: RoundedRectangle(cornerRadius: 11))
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.remixing || model.loadingPicks)
+        .opacity(model.remixing ? 0.6 : 1)
+        .accessibilityHint("Makes a new mix")
+        .accessibilityIdentifier("discover.remix")
     }
 }
 
@@ -150,6 +184,7 @@ extension Font {
 /// The day’s picks, written on a cassette insert.
 private struct Mixtape: View {
     let picks: [Pick]
+    var remixing = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("A mix for Jon").font(.handwritten(35, .largeTitle))
@@ -159,7 +194,8 @@ private struct Mixtape: View {
                 ForEach(0..<5) { _ in
                     Color.keyInk.opacity(0.16).frame(height: 1).padding(.top, 70).padding(.horizontal, 16)
                 }
-                Text("Looking for fresh episodes…").font(.handwritten(20, .body)).padding(16)
+                Text(remixing ? "Recording over it…" : "Looking for fresh episodes…")
+                    .font(.handwritten(20, .body)).padding(16)
             } else {
                 ForEach(picks) { pick in
                     MixRow(pick: pick)
@@ -189,8 +225,11 @@ private struct MixRow: View {
                 Button(action: open) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(pick.show.title).font(.handwritten(22, .title3))
-                        Text(pick.episode.title).font(.subheadline.bold()).lineLimit(3)
-                        Text(pick.reason).font(.footnote).foregroundStyle(Color(hex: "#5F5060"))
+                        Text(pick.episode.displayTitle).font(.subheadline.bold()).lineLimit(3)
+                        // A note from whoever made the tape.
+                        Text(pick.why).font(.handwritten(18, .callout)).foregroundStyle(Color.ballpoint)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("discover.why")
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,17 +266,20 @@ struct PickCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     let pick: Pick
 
+    @State private var source = TapeSource()
     private var taped: Bool { !dynamicType.isAccessibilitySize }
-    private func open() { if interaction.acceptsTap { model.navigate(.preview(pick.id)) } }
+    private func play() {
+        if interaction.acceptsTap { model.playFromShelf(pick.episode, show: pick.show, source: source) }
+    }
 
     var body: some View {
         SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
             HStack(spacing: 13) {
                 if taped {
-                    PlayPick(pick: pick, width: 98, interaction: interaction)
+                    PlayPick(pick: pick, width: 98, interaction: interaction, source: source)
                 }
                 VStack(alignment: .leading, spacing: 9) {
-                    Button(action: open) {
+                    Button(action: play) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(pick.show.title).font(pick.show.lettering(.footnote, .bold))
                                 .foregroundStyle(TapeStyle.matte(pick.show.tint).blended(with: .white, amount: 0.62))
@@ -249,7 +291,8 @@ struct PickCard: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Something new: \(pick.show.title), \(pick.episode.displayTitle)")
-                    .accessibilityHint("Read about this episode")
+                    .accessibilityHint("Play episode")
+                    .accessibilityActions { Button("Read about it") { model.navigate(.preview(pick.id)) } }
                     PickActions(interaction: interaction, pick: pick)
                 }
             }
@@ -259,6 +302,13 @@ struct PickCard: View {
             .overlay {
                 RoundedRectangle(cornerRadius: 7).strokeBorder(
                     Color.cream.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: play)
+            .contextMenu {
+                Button("Read about it", systemImage: "text.alignleft") { model.navigate(.preview(pick.id)) }
+                Button("Try it", systemImage: "plus") { model.decide(pick, tryIt: true) }
+                Button("Skip", systemImage: "xmark") { model.decide(pick, tryIt: false) }
             }
         }
     }
@@ -281,19 +331,21 @@ struct PickActions: View {
 /// Listening to a recommendation does not add it to Feed or mark it skipped.
 private struct PlayPick: View {
     @Environment(Session.self) private var model
-    @State private var source = TapeSource()
     let pick: Pick
     let width: CGFloat
     var interaction: CardGesture?
+    @State private var own = TapeSource()
+    /// A card that plays wherever it’s tapped shares this, so its case opens either way.
+    var source: TapeSource?
 
     var body: some View {
         Button {
             guard interaction?.acceptsTap != false else { return }
-            model.playFromShelf(pick.episode, show: pick.show, source: source)
+            model.playFromShelf(pick.episode, show: pick.show, source: source ?? own)
         } label: {
-            HorizontalCase(show: pick.show, episode: pick.episode, width: width)
+            TapeCase(show: pick.show, width: width)
                 .caseSlot(for: pick.episode.id)
-                .background { TapeSource.Marker(source: source) }
+                .background { TapeSource.Marker(source: source ?? own) }
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -316,7 +368,8 @@ struct PreviewView: View {
                             Text(pick.show.author).foregroundStyle(Color.quieter)
                         }
                     }
-                    Text(pick.episode.title).font(pick.show.lettering(.title, .bold))
+                    Text(pick.episode.displayTitle).font(pick.show.lettering(.title, .bold))
+                    Text(pick.why).font(.handwritten(21, .title3)).foregroundStyle(Color.cream)
                     PickActions(pick: pick)
                     Text(Notes.plain(pick.episode.notes)).font(.body).lineSpacing(4)
                 }
