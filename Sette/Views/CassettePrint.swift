@@ -277,8 +277,9 @@ private struct CoverFit {
 
     /// A detailed picture has no plain paper to shrink into. Let it cover the whole label.
     private var busy: Bool {
-        guard flat < 0.4, !smoothGradient else { return false }
-        guard let title else { return true }
+        guard !smoothGradient else { return false }
+        guard let title else { return flat < 0.6 }
+        guard flat < 0.4 else { return false }
         if title.height > 0.316 || title.width < 0.29 { return true }
         return second == nil && !cornered(title) && min(736, 683 / title.width, 110 / title.height) < 640
     }
@@ -508,15 +509,26 @@ private struct CoverFit {
         guard let primary = ordered.first, rank(primary) >= 310 else { return Self(base: paper) }
         let height = primary.box.height
         var group = primary.box
-        for line in ordered.dropFirst() {
+        func belongs(_ line: Row) -> Bool {
             let next = line.box
             guard next.height / height >= 0.52, next.height / height <= 1.82, line.score >= primary.score * 0.076,
                 max(next.minY - group.maxY, group.minY - next.maxY) <= max(next.height, height) * 0.83,
-                max(next.minX - group.maxX, group.minX - next.maxX) <= height * 0.7
-            else { continue }
+                max(next.minX - group.maxX, group.minX - next.maxX) <= height * 0.7,
+                group.union(next).height < 106
+            else { return false }
             let aligned = min(abs(next.minX - group.minX), abs(next.maxX - group.maxX)) < 10
-            if line.ink.distance(primary.ink) > 60 * 60 && !(aligned && abs(next.height - height) <= 3) { continue }
-            group = group.union(next)
+            return line.ink.distance(primary.ink) <= 60 * 60 || (aligned && abs(next.height - height) <= 3)
+        }
+        // The last line of a name only touches the rest once the line between them is in.
+        var others = Array(ordered.dropFirst())
+        while true {
+            let count = others.count
+            others.removeAll { line in
+                guard belongs(line) else { return false }
+                group = group.union(line.box)
+                return true
+            }
+            if others.count == count { break }
         }
         guard group.height < 106, group.width >= 27 else { return Self(base: paper) }
         let scale: CGFloat = 1 / CGFloat(side)

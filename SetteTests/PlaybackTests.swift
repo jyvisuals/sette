@@ -684,6 +684,28 @@ final class PlaybackTests: XCTestCase {
         let plain = cover(busy: false, paper: .white, [("Small words", 60, 90)])
         let none = await CassettePrint.slide(plain)
         XCTAssertNil(none)
+        // Four lines set to the right. The last one only belongs to the name through the short one above it.
+        let setup = UIGraphicsImageRendererFormat()
+        setup.scale = 1
+        let long = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600), format: setup).image { context in
+            let wash = CGGradient(
+                colorsSpace: nil, colors: [UIColor.purple.cgColor, UIColor.systemTeal.cgColor] as CFArray,
+                locations: nil)
+            context.cgContext.drawLinearGradient(
+                wash!, start: .zero, end: CGPoint(x: 0, y: 600), options: [])
+            let right = NSMutableParagraphStyle()
+            right.alignment = .right
+            for (n, line) in ["Gather", "ings of", "with", "Friends"].enumerated() {
+                (line as NSString).draw(
+                    in: CGRect(x: 0, y: 170 + CGFloat(n) * 66, width: 360, height: 90),
+                    withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 68, weight: .black), .foregroundColor: UIColor.white,
+                        .paragraphStyle: right,
+                    ])
+            }
+        }
+        let whole = await CassettePrint.slide(long)
+        XCTAssertNotNil(whole)
     }
 
     private func XCTUnwrapAsync<T>(_ value: @autoclosure () async throws -> T?) async throws -> T {
