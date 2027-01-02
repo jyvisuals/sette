@@ -27,7 +27,7 @@ targets:
     platform: iOS
     sources:
       - path: Sette
-        excludes: [Sounds/Sources.csv, Sounds/Notes.txt]
+        excludes: [Sounds/Sources.csv, Sounds/Notes.txt, Sounds/deck-reel.wav]
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"

@@ -5,7 +5,7 @@ import Foundation
 enum EpisodeCopy {
     enum News: Sendable {
         /// Where the feed’s address led.
-        case address(URL)
+        case address(URL, partial: URL)
         /// What’s in the part that has arrived.
         case soFar(Findings)
         /// Nothing to report when the file couldn’t be read.
@@ -161,7 +161,7 @@ private final class Fetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
         address = url
         expected = http.expectedContentLength
         tag = http.value(forHTTPHeaderField: "ETag").flatMap { $0.hasPrefix("W/") ? nil : $0 }
-        tell.yield(.address(url))
+        tell.yield(.address(url, partial: part))
         completionHandler(.allow)
     }
 

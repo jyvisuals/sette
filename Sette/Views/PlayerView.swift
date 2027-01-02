@@ -216,7 +216,7 @@ struct PlayerView: View {
             .accessibilityLabel(timeLabel)
             .accessibilityHint(scrubber ? "Hide scrubber" : "Show elapsed time and scrubber")
         }
-        // Or the counter would take up the whole panel for VoiceOver.
+        // Keep the counter and the undo key individually reachable inside the swipe area.
         .accessibilityElement(children: .contain)
         .foregroundStyle(Color.cream)
         .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
@@ -699,7 +699,6 @@ struct PlayerView: View {
         stroke = nil
         preview = nil
         deck.letGo()
-        DeckSounds.shared.wind(false)
     }
 
     /// Measured on the screen, because the recorder can move along with the finger.
@@ -723,10 +722,11 @@ struct PlayerView: View {
                 }
                 guard deck.duration > 0, asking == nil, now - motion.start > 0.10 else { return }
                 deck.hold()
-                preview = motion.seek(
+                let spot = motion.seek(
                     distance: value.translation.height, span: height, duration: deck.duration, end: now)
+                preview = spot
                 // Wait until it can’t be a flick any more.
-                if now - motion.start > TapeStroke.flick { DeckSounds.shared.wind(true) }
+                if now - motion.start > TapeStroke.flick { deck.wind(to: spot) }
             }
             .onEnded { value in
                 defer { clearStroke() }
@@ -759,11 +759,15 @@ struct PlayerView: View {
             .font(.subheadline.bold()).monospacedDigit()
             if scrubber && deck.duration > 0 {
                 Slider(
-                    value: Binding(get: { min(elapsed, deck.duration) }, set: { preview = $0 }),
+                    value: Binding(
+                        get: { min(elapsed, deck.duration) },
+                        set: { spot in
+                            preview = spot
+                            deck.wind(to: spot)
+                        }),
                     in: 0...max(1, deck.duration),
                     onEditingChanged: { active in
                         if active { deck.hold() }
-                        DeckSounds.shared.wind(active)
                         if !active, let preview {
                             deck.seek(to: preview)
                             self.preview = nil

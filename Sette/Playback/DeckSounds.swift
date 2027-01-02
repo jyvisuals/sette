@@ -6,14 +6,13 @@ import AVFoundation
 /// Audio calls can stall, so everything runs on a queue of its own and a press never waits.
 final class DeckSounds: @unchecked Sendable {
     enum Cue: String, CaseIterable, Sendable {
-        case play, pause, rewind, forward, end, change, insert, eject, slide, wheel, reel
+        case play, pause, rewind, forward, end, change, insert, eject, slide, wheel
         case toggle = "switch"
 
         var url: URL? { Bundle.main.url(forResource: "deck-" + rawValue, withExtension: "wav") }
         /// Well under the voices in an episode.
         var volume: Float {
             switch self {
-            case .reel: 1  // The show is quiet while the tape is wound.
             case .slide: 0.5
             case .wheel: 0.45
             default: 0.34
@@ -27,7 +26,13 @@ final class DeckSounds: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.jyvisuals.sette.deck-sounds", qos: .userInteractive)
     // Only touched on the queue.
     private var players: [Cue: AVAudioPlayer] = [:]
-    private var winding = false
+    private let decoder = DispatchQueue(label: "com.jyvisuals.sette.reel", qos: .userInitiated)
+    private var winding: SlowReel.Pass?
+    private var pending: DispatchWorkItem?
+    private var reel: AVAudioPlayer?
+    private var started = 0.0
+    private var lastMove = 0.0
+    private var level: Float = 1
 
     private var allowed: Bool {
         guard UserDefaults.standard.object(forKey: Self.setting) as? Bool ?? true else { return false }
@@ -38,7 +43,6 @@ final class DeckSounds: @unchecked Sendable {
     private func player(_ cue: Cue) -> AVAudioPlayer? {
         if let ready = players[cue] { return ready }
         guard let url = cue.url, let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
-        if cue == .reel { player.numberOfLoops = -1 }
         players[cue] = player
         return player
     }
@@ -53,23 +57,63 @@ final class DeckSounds: @unchecked Sendable {
         }
     }
 
-    /// The motor runs for as long as the tape is being wound by hand.
-    func wind(_ on: Bool) {
+    /// A drag produces many more position changes than the ear can follow. Keep one
+    /// continuous sweep, picking up fresh speech as the hand travels across the episode.
+    func wind(_ pass: SlowReel.Pass?, movement: Double = 0) {
+        let now = ProcessInfo.processInfo.systemUptime
         queue.async { [self] in
-            guard on != winding else { return }
-            if on {
-                guard allowed, let player = player(.reel) else { return }
-                winding = true
-                player.volume = 0
-                player.play()
-                player.setVolume(Cue.reel.volume, fadeDuration: 0.06)
+            guard let pass else { return silence() }
+            let speed = movement / max(1.0 / 120, now - lastMove)
+            level = Float(0.52 + 0.48 * min(1, speed / 0.28))
+            lastMove = now
+            // A stationary finger can remain on the screen indefinitely.
+            queue.asyncAfter(deadline: .now() + 0.11) { [self] in
+                if lastMove == now { silence() }
+            }
+
+            if let current = winding, current.file == pass.file, current.backwards == pass.backwards {
+                let drift = abs(pass.start - current.start)
+                let interval = min(drift > 18 ? 0.82 : 1.58, current.length / 1.9)
+                if pending != nil || now - started < (reel == nil ? 0.18 : interval) {
+                    reel?.setVolume(level, fadeDuration: 0.04)
+                    return
+                }
             } else {
-                winding = false
-                players[.reel]?.setVolume(0, fadeDuration: 0.08)
-                queue.asyncAfter(deadline: .now() + 0.11) { [self] in
-                    if !winding { players[.reel]?.pause() }
+                silence()
+            }
+            guard allowed else { return silence() }
+            winding = pass
+            started = now
+            // Decode away from both the UI and the queue that stops the sound on release.
+            let work = DispatchWorkItem { [self] in
+                let data = pass.render()
+                queue.async { [self] in
+                    guard started == now, winding != nil else { return }
+                    pending = nil
+                    // Keep the previous pass audible until the new one is ready.
+                    fadeReel()
+                    guard let data, allowed, let player = try? AVAudioPlayer(data: data) else { return }
+                    reel = player
+                    player.volume = level
+                    player.play()
                 }
             }
+            pending = work
+            decoder.async(execute: work)
         }
+    }
+
+    private func silence() {
+        winding = nil
+        pending?.cancel()
+        pending = nil
+        fadeReel()
+    }
+
+    private func fadeReel() {
+        guard let fading = reel else { return }
+        reel = nil
+        fading.setVolume(0, fadeDuration: 0.035)
+        queue.asyncAfter(deadline: .now() + 0.045) { fading.stop() }
     }
 }
