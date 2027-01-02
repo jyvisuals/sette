@@ -25,6 +25,7 @@ final class Deck {
     private(set) var breaks: [AdBreak] = []
     /// The break just jumped over, for as long as there’s a way back to it.
     private(set) var skipped: AdBreak?
+    private(set) var rush: Rush?
     /// Where the tape was before it was wound a long way, for as long as there’s a way back.
     private(set) var leftAt: Double?
     /// In the deck from last time. Nothing is fetched for it until it plays.
@@ -706,6 +707,7 @@ final class Deck {
             return
         }
         dropLeftAt()
+        let from = fraction
         skipped = jump.over
         wayBack?.cancel()
         wayBack = Task { [weak self] in
@@ -715,7 +717,29 @@ final class Deck {
         player.pause()
         runAfterSeek = true
         place(at: jump.to, save: true)
+        if duration > 0 {
+            let burst = Rush(from: from, to: fraction)
+            rush = burst
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(Rush.duration))
+                if self?.rush == burst { self?.rush = nil }
+            }
+        }
         onSkip?()
+    }
+
+    /// The reels race while the tape is wound past ads.
+    struct Rush: Equatable {
+        static let duration = 0.6
+        let from: Double
+        let to: Double
+        let began = Date.now
+
+        private func time(at date: Date) -> Double {
+            min(1, max(0, date.timeIntervalSince(began) / Self.duration))
+        }
+        func way(at date: Date) -> Double { TapeMotion.ramp(time(at: date), 0, 1) }
+        func smear(at date: Date) -> Double { 0.85 * sin(.pi * TapeMotion.ramp(time(at: date), 0.05, 1)) }
     }
 
     /// Hear the break that was just skipped after all.

@@ -269,6 +269,7 @@ private struct ShowSpine: View {
     let show: Podcast
     let trial: Bool
     @State private var stamp: UIImage?
+    @State private var source = TapeSource()
 
     private var edition: UInt32 { TapeStyle.number(show.title) >> 6 }
     private var accent: Color { TapeStyle.matte(show.tint) }
@@ -294,7 +295,7 @@ private struct ShowSpine: View {
         let outline = RoundedRectangle(cornerRadius: 5)
         HStack(spacing: 0) {
             Button {
-                model.navigate(.show(show.id))
+                model.pullOut(show, from: source)
             } label: {
                 HStack(spacing: 10) {
                     cover
@@ -329,7 +330,7 @@ private struct ShowSpine: View {
             .accessibilityIdentifier("shows.row")
             if trial {
                 Button {
-                    model.navigate(.show(show.id))
+                    model.pullOut(show, from: source)
                 } label: {
                     ListenRing(listens: show.stats.listens).frame(width: 44, height: 48)
                 }.buttonStyle(.plain)
@@ -351,7 +352,10 @@ private struct ShowSpine: View {
         .overlay { plastic.allowsHitTesting(false) }
         .clipShape(outline)
         .overlay { outline.strokeBorder(.white.opacity(0.24), lineWidth: 0.8).allowsHitTesting(false) }
+        .background { TapeSource.Marker(source: source) }
         .shadow(color: .black.opacity(0.65), radius: 1.5, y: 2)
+        // Its place in the rack stays empty until it’s back.
+        .opacity(model.rack?.show.id == show.id ? 0 : 1)
     }
 
     private var cover: some View {
@@ -454,63 +458,74 @@ struct ShowView: View {
     @State private var removedCount = 0
     @State private var loading = true
     @State private var adjusting = false
+    /// The page comes up while its case is still on the way.
+    @State private var risen = false
     private var show: Podcast? { model.shelf.shows[id] }
+    private var arriving: Bool { !risen && model.rack?.opens == true && model.rack?.show.id == id }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 3) {
                 if let show {
                     HStack(alignment: .center, spacing: 14) {
                         Cover(show: show, size: 96, art: true)
+                            .opacity(model.rack?.show.id == id ? 0 : 1)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                                model.landed(at: $0, for: id)
+                            }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(show.title).font(show.lettering(.title2, .heavy)).accessibilityAddTraits(.isHeader)
                             Text(show.author).font(.subheadline).foregroundStyle(Color.quieter).lineLimit(3)
                         }
+                        .opacity(arriving ? 0 : 1).offset(x: arriving ? 14 : 0)
                         Spacer(minLength: 2)
                     }.padding(.horizontal, 4).padding(.bottom, 10).accessibilityIdentifier("show.header")
-                    if let silence = model.silence(of: show) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.footnote)
-                            Text(silence).font(.footnote.weight(.semibold))
-                            Spacer(minLength: 4)
-                            Button("Try again") { Task { await model.refresh([show]) } }
-                                .font(.footnote.bold()).frame(minHeight: 44).disabled(model.refreshing)
+                    Group {
+                        if let silence = model.silence(of: show) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.footnote)
+                                Text(silence).font(.footnote.weight(.semibold))
+                                Spacer(minLength: 4)
+                                Button("Try again") { Task { await model.refresh([show]) } }
+                                    .font(.footnote.bold()).frame(minHeight: 44).disabled(model.refreshing)
+                            }
+                            .foregroundStyle(Color.cream)
+                            .padding(.horizontal, 13)
+                            .background(Color.shell, in: RoundedRectangle(cornerRadius: 9))
+                            .padding(.bottom, 8)
+                            .accessibilityIdentifier("show.silence")
                         }
-                        .foregroundStyle(Color.cream)
-                        .padding(.horizontal, 13)
-                        .background(Color.shell, in: RoundedRectangle(cornerRadius: 9))
-                        .padding(.bottom, 8)
-                        .accessibilityIdentifier("show.silence")
+                        if show.feed.isEmpty {
+                            Button("Link an RSS feed", systemImage: "link") {
+                                model.linkingShow = show
+                                model.addingShow = true
+                            }.buttonStyle(SetteButton(wide: true))
+                        }
+                        SearchField(prompt: "Find an episode", text: $search).padding(.bottom, 5)
+                        if removed {
+                            Button("Back to episodes") { removed = false }.buttonStyle(SetteButton(wide: true))
+                        }
+                        ForEach(items) { episode in
+                            EpisodeCard(episode: episode, show: show, showLink: false)
+                        }
+                        if items.count >= limit {
+                            ProgressView().frame(maxWidth: .infinity).onAppear { limit += 60 }
+                        }
+                        if items.isEmpty && !loading {
+                            Text(search.isEmpty ? "No episodes here yet." : "No episodes match that search.")
+                                .foregroundStyle(Color.quieter).padding(.vertical, 16)
+                        }
+                        if removedCount > 0 && !removed {
+                            Fold(label: "\(removedCount) removed", expanded: false) {
+                                removed = true
+                                search = ""
+                            }.padding(.top, 8)
+                        }
+                        if show.subscribed {
+                            Button("Remove show") { model.toggleSubscription(show) }
+                                .buttonStyle(SetteButton(wide: true)).padding(.vertical, 20)
+                        }
                     }
-                    if show.feed.isEmpty {
-                        Button("Link an RSS feed", systemImage: "link") {
-                            model.linkingShow = show
-                            model.addingShow = true
-                        }.buttonStyle(SetteButton(wide: true))
-                    }
-                    SearchField(prompt: "Find an episode", text: $search).padding(.bottom, 5)
-                    if removed {
-                        Button("Back to episodes") { removed = false }.buttonStyle(SetteButton(wide: true))
-                    }
-                    ForEach(items) { episode in
-                        EpisodeCard(episode: episode, show: show, showLink: false)
-                    }
-                    if items.count >= limit {
-                        ProgressView().frame(maxWidth: .infinity).onAppear { limit += 60 }
-                    }
-                    if items.isEmpty && !loading {
-                        Text(search.isEmpty ? "No episodes here yet." : "No episodes match that search.")
-                            .foregroundStyle(Color.quieter).padding(.vertical, 16)
-                    }
-                    if removedCount > 0 && !removed {
-                        Fold(label: "\(removedCount) removed", expanded: false) {
-                            removed = true
-                            search = ""
-                        }.padding(.top, 8)
-                    }
-                    if show.subscribed {
-                        Button("Remove show") { model.toggleSubscription(show) }
-                            .buttonStyle(SetteButton(wide: true)).padding(.vertical, 20)
-                    }
+                    .opacity(arriving ? 0 : 1).offset(y: arriving ? 70 : 0)
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }
@@ -534,6 +549,11 @@ struct ShowView: View {
                 }
             }
         }
+        .background { BackAction(action: model.wayBack(from: id)).accessibilityHidden(true) }
+        .onAppear {
+            withAnimation(.smooth(duration: 0.4).delay(0.24)) { risen = true }
+        }
+        .shutsRows()
         .sheet(isPresented: $adjusting) { if let show { AdjustTapeView(show: show) } }
         .refreshable { if let show { await model.refresh([show]) } }
         .task(id: "\(model.revision)-\(search)-\(limit)-\(removed)") { await load() }

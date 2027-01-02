@@ -43,6 +43,8 @@ final class Session {
     private(set) var linkStatus = ""
     private(set) var linkTried = Set(UserDefaults.standard.stringArray(forKey: "linkTried") ?? [])
     var page: Page = .feed
+    /// The side the page comes from: 1 is the right.
+    private(set) var pageStep = 1
     var showsMode = false
     var path: [Destination] = []
     var playerPath: [Destination] = []
@@ -95,8 +97,8 @@ final class Session {
         }
         deck.onEnd = { [weak self] item, autoplay in self?.finished(item, autoplay: autoplay) }
         deck.onSkip = { [weak self] in
-            guard let self, playerVisible, UIApplication.shared.applicationState == .active else { return }
-            DeckSounds.shared.play(.forward)
+            guard self != nil else { return }
+            DeckSounds.shared.play(.zip)
         }
         downloads.tell = { [weak self] text in self?.notify(text) }
         deck.onWake = { [weak self] in
@@ -363,9 +365,111 @@ final class Session {
     }
 
     func setPage(_ tab: Page) {
+        let deep = !path.isEmpty
         path = []
         if page == tab && tab == .feed { showsMode = false }
-        page = tab
+        guard page != tab else { return }
+        pageStep = tab.rawValue > page.rawValue ? 1 : -1
+        // A page on top of it slides away by itself.
+        withAnimation(deep ? nil : .smooth(duration: 0.36)) { page = tab }
+    }
+
+    // MARK: A show out of the rack
+
+    private(set) var rack: RackMove?
+    /// The case that was pulled out for the page that’s open, and where it came from.
+    private(set) var pulled: (move: RackMove, source: TapeSource)?
+    /// The cover at the top of a show’s page, on the screen.
+    @ObservationIgnored private(set) var landing = CGRect(x: 17, y: 117, width: 96, height: 61.4)
+
+    func pullOut(_ show: Podcast, from source: TapeSource) {
+        guard !UIAccessibility.isReduceMotionEnabled, path.isEmpty, !playerVisible, rack == nil,
+            let move = source.pull(show)
+        else { return navigate(.show(show.id)) }
+        pulled = (move, source)
+        rack = move
+        DeckSounds.shared.play(.slide)
+        quietly { path.append(.show(show.id)) }
+    }
+
+    /// Nil when the page slides away like any other.
+    func wayBack(from id: String) -> (() -> Void)? {
+        guard let pulled, pulled.move.show.id == id, path == [.show(id)], shelf.shows[id]?.subscribed == true,
+            !UIAccessibility.isReduceMotionEnabled
+        else { return nil }
+        return { [weak self] in
+            guard let self, rack == nil else { return }
+            guard let move = pulled.move.back(from: landing) else {
+                path.removeLast()
+                return
+            }
+            rack = move
+            DeckSounds.shared.play(.slide)
+            quietly { self.path = [] }
+        }
+    }
+
+    /// The rack is as it was, unless a star or a new episode moved the show.
+    func findSlot() async {
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(12))
+            guard let frame = pulled?.source.frame else { continue }
+            rack?.slot = frame
+            return
+        }
+    }
+
+    func racked(_ move: RackMove) {
+        guard rack?.id == move.id else { return }
+        rack = nil
+        if !move.opens { pulled = nil }
+        if DeckFeel.enabled { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6) }
+    }
+
+    func landed(at frame: CGRect, for id: String) {
+        if pulled?.move.show.id == id { landing = frame }
+    }
+
+    /// Someone swiped back, or went to another page.
+    func pathChanged() {
+        if rack == nil, pulled.map({ path.first != .show($0.move.show.id) }) == true { pulled = nil }
+    }
+
+    private func quietly(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+
+    // MARK: Behind the small player
+
+    private(set) var flights: [Flight] = []
+    private(set) var landings = 0
+    /// Picks that just went into Next. They stay in the mix for a moment, with a check.
+    private(set) var taken: Set<String> = []
+
+    /// What comes after this tape, as far as it shows.
+    var waiting: [Waiting] {
+        Array(
+            shelf.next.lazy.filter { $0 != self.deck.currentID }.compactMap { id in
+                let show = self.shelf.episodes[id].flatMap { self.shelf.shows[$0.showID] }
+                return (show ?? self.flights.first { $0.id == id }?.show).map { Waiting(id: id, show: $0) }
+            }.prefix(NextStack.most))
+    }
+
+    private func toss(_ id: String, show: Podcast, from source: TapeSource?) {
+        guard deck.currentID != nil, deck.currentID != id, !UIAccessibility.isReduceMotionEnabled, !playerVisible,
+            !flights.contains(where: { $0.id == id }), let frame = source?.frame
+        else { return }
+        flights.append(Flight(id: id, show: show, from: frame))
+        DeckSounds.shared.play(.slide)
+    }
+
+    func land(_ id: String) {
+        flights.removeAll { $0.id == id }
+        landings += 1
+        DeckSounds.shared.play(.pause)
+        if DeckFeel.enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7) }
     }
 
     /// The player holds its own copy of a show, from before its cover color was learned or it was kept.
@@ -677,7 +781,7 @@ final class Session {
         }
     }
 
-    func act(_ item: Episode, _ move: Move) {
+    func act(_ item: Episode, _ move: Move, from source: TapeSource? = nil) {
         let oldNext = shelf.next
         let oldLegacy = shelf.previousQueue
         var next = oldNext.filter { $0 != item.id }
@@ -698,6 +802,7 @@ final class Session {
         let updated = next
         shelf.next = updated
         shelf.previousQueue = legacy
+        if move == .first || move == .last, let show = shelf.shows[item.showID] { toss(item.id, show: show, from: source) }
         enqueue { library in try await library.changeQueue(updated, legacy: legacy, removed: (item.id, remove)) }
         notify(message) { [weak self] in
             self?.shelf.next = oldNext
@@ -1002,15 +1107,51 @@ final class Session {
         keepMix(day)
     }
 
-    func decide(_ pick: Pick, tryIt: Bool) {
-        guard let index = picks.firstIndex(where: { $0.id == pick.id }) else { return }
-        picks.remove(at: index)
-        enqueue { try await $0.decide(pick, tryIt: tryIt) }
+    func skip(_ pick: Pick) {
+        guard let index = picks.firstIndex(where: { $0.id == pick.id }), !taken.contains(pick.id) else { return }
+        withAnimation(Motion.travel) { _ = picks.remove(at: index) }
+        enqueue { try await $0.decide(pick, tryIt: false) }
         if path.last == .preview(pick.id) { path.removeLast() }
-        notify(tryIt ? "One episode added to Feed" : "Skipped") { [weak self] in
+        notify("Skipped") { [weak self] in
             guard let self else { return }
             self.picks.insert(pick, at: min(index, self.picks.count))
-            self.enqueue { try await $0.decide(pick, tryIt: tryIt, undo: true) }
+            self.enqueue { try await $0.decide(pick, tryIt: false, undo: true) }
+        }
+    }
+
+    /// A pick goes into Next, and its show comes along to be tried out.
+    func take(_ pick: Pick, _ place: Move = .last, from source: TapeSource? = nil) {
+        guard let index = picks.firstIndex(where: { $0.id == pick.id }), !taken.contains(pick.id) else { return }
+        let id = pick.episode.id
+        let oldNext = shelf.next
+        let legacy = shelf.previousQueue
+        var next = oldNext.filter { $0 != id }
+        next.insert(id, at: place == .first ? 0 : next.count)
+        let updated = next
+        // It shows behind the player before the library has read it back.
+        if shelf.shows[pick.show.id] == nil { shelf.shows[pick.show.id] = pick.show }
+        if shelf.episodes[id] == nil { shelf.episodes[id] = pick.episode }
+        shelf.next = updated
+        toss(id, show: pick.show, from: source)
+        enqueue {
+            try await $0.decide(pick, tryIt: true)
+            try await $0.changeQueue(updated, legacy: legacy)
+        }
+        if path.last == .preview(pick.id) { path.removeLast() }
+        taken.insert(pick.id)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.95))
+            guard let self, taken.remove(pick.id) != nil else { return }
+            withAnimation(Motion.travel) { picks.removeAll { $0.id == pick.id } }
+        }
+        notify(place == .first ? "Playing next" : "Added to Next") { [weak self] in
+            guard let self else { return }
+            if taken.remove(pick.id) == nil { picks.insert(pick, at: min(index, picks.count)) }
+            shelf.next = oldNext
+            enqueue {
+                try await $0.changeQueue(oldNext, legacy: legacy)
+                try await $0.decide(pick, tryIt: true, undo: true)
+            }
         }
     }
 }

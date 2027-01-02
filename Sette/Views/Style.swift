@@ -167,10 +167,15 @@ struct Cover: View {
         URL.podcast(show.artwork).flatMap { Artwork.cached($0, pixels: pixels(size)) }
     }
 
+    /// Whichever is there. The small one will do while the large one loads.
+    static func best(_ show: Podcast) -> UIImage? {
+        URL.podcast(show.artwork).flatMap { Artwork.cached($0, pixels: 512) ?? Artwork.cached($0, pixels: 160) }
+    }
+
     private var ready: UIImage? {
         if let bitmap { return bitmap }
         guard art, let url = URL.podcast(show.artwork) else { return nil }
-        return Artwork.cached(url, pixels: pixels)
+        return Artwork.cached(url, pixels: pixels) ?? Artwork.cached(url, pixels: 160)
     }
 
     var body: some View {

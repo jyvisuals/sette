@@ -276,6 +276,7 @@ struct ReelsWindow: View {
     @Environment(\.tapeLean) private var lean
     @Environment(\.tapeLoose) private var loose
     @Environment(\.poleTurns) private var poles
+    @Environment(\.reelRush) private var rush
     @State private var clock: ReelClock?
 
     /// The reels sit a little under the window.
@@ -285,11 +286,17 @@ struct ReelsWindow: View {
         let spinning = playing && !reduced
         let reel = clock ?? ReelClock(fraction: progress, running: playing)
         ZStack {
-            ReelPacks(progress: progress, shift: sunk)
-                .clipShape(
-                    TapeHoles(open: loose, lean: lean, across: 478, first: CGPoint(x: 67.5, y: 67.5)),
-                    style: FillStyle(eoFill: true))
-            if staticPack {
+            if let rush, !reduced, !staticPack, !loose {
+                TimelineView(.animation) { frame in racing(rush, at: frame.date) }
+            } else {
+                ReelPacks(progress: progress, shift: sunk)
+                    .clipShape(
+                        TapeHoles(open: loose, lean: lean, across: 478, first: CGPoint(x: 67.5, y: 67.5)),
+                        style: FillStyle(eoFill: true))
+            }
+            if rush != nil && !reduced && !loose {
+                EmptyView()
+            } else if staticPack {
                 hubs(at: progress)
             } else {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !spinning)) { frame in
@@ -319,7 +326,25 @@ struct ReelsWindow: View {
     }
 
     private func hubs(at fraction: Double) -> some View {
-        let turns = [false, true].map { reduced ? 0 : angle(right: $0, fraction: fraction) }
+        wheels([false, true].map { reduced ? 0 : angle(right: $0, fraction: fraction) })
+    }
+
+    /// A burst of winding, too fast to see the teeth.
+    private func racing(_ rush: Deck.Rush, at date: Date) -> some View {
+        let way = rush.way(at: date)
+        let turns = [false, true].map { right in
+            let start = angle(right: right, fraction: rush.from)
+            let gap = angle(right: right, fraction: rush.to) - start
+            // It stops between the same teeth as it would have, after a few whole turns instead of dozens.
+            return start + (gap.truncatingRemainder(dividingBy: 2 * .pi) - 10 * .pi) * way
+        }
+        return ZStack {
+            ReelPacks(progress: rush.from + (rush.to - rush.from) * way)
+            wheels(turns, smear: rush.smear(at: date))
+        }
+    }
+
+    private func wheels(_ turns: [Double], smear: Double = 0) -> some View {
         poles?.left = turns[0]
         poles?.right = turns[1]
         return ZStack {
@@ -327,6 +352,7 @@ struct ReelsWindow: View {
                 ZStack {
                     Hub(lean: loose ? lean.turned(by: -turns[side]) : .zero, seated: !loose, capped: false)
                         .rotationEffect(.radians(turns[side]))
+                    if smear > 0 { HubSmear().opacity(smear) }
                     if !loose { PoleCap() }
                 }
                 .frame(width: 120 * scale, height: 120 * scale)
@@ -394,12 +420,12 @@ struct Hub: View {
     var seated = true
     /// The round top of the pole catches the same light however far it has turned, so it can be drawn on its own.
     var capped = true
-    private static let hole: CGFloat = 38.2
-    private static let depth: CGFloat = 30
+    nonisolated private static let hole: CGFloat = 38.2
+    nonisolated private static let depth: CGFloat = 30
     private static let tooth: CGFloat = 9
 
     /// What you can see through, from this angle.
-    static func opening(_ lean: CGSize, at center: CGPoint = .zero) -> Path {
+    nonisolated static func opening(_ lean: CGSize, at center: CGPoint = .zero) -> Path {
         let front = Path(ellipseIn: CGRect(x: center.x - hole, y: center.y - hole, width: 2 * hole, height: 2 * hole))
         let x = lean.width * depth
         let y = lean.height * depth
@@ -479,6 +505,19 @@ struct Hub: View {
                 g.rotate(by: .degrees(60))
             }
             g.box(-6, -55, 12, 15, 2, .color(Color(hex: "#CD4520")))
+        }
+    }
+}
+
+/// A cog that turns too fast. Its teeth and the fins between them run into rings.
+private struct HubSmear: View {
+    var body: some View {
+        Canvas { g, size in
+            g.scaleBy(x: size.width / 120, y: size.height / 120)
+            g.translateBy(x: 60, y: 60)
+            for (r, color) in [(56.0, "#E0CDA9"), (50, "#D2BE9C"), (46, "#8B7F6C"), (35, "#5B5148"), (27, "#2F2A2D")] {
+                g.disc(r, color)
+            }
         }
     }
 }
@@ -565,7 +604,7 @@ struct TapeHoles: Shape {
 }
 
 extension Hub {
-    static let sunk: CGFloat = 5
+    nonisolated static let sunk: CGFloat = 5
 }
 
 /// How far the poles have turned. They stop between the teeth of whatever cog was around them last.
@@ -578,6 +617,8 @@ extension EnvironmentValues {
     /// Off the poles: on its way in or out, or turning over.
     @Entry var tapeLoose = false
     @Entry var poleTurns: PoleTurns?
+    /// Ads that are being wound past right now.
+    @Entry var reelRush: Deck.Rush?
 }
 
 /// The ticks and reflected light sit on the clear plastic above both rotating spools.

@@ -1,1 +1,1 @@
-deck-insert.wav is mixed from Mechanism/Slide, Seat and Latch. deck-reel.wav is a longer loop made from Mechanism/Reel.
+deck-insert.wav is mixed from Mechanism/Slide, Seat and Latch. deck-reel.wav is a longer loop made from Mechanism/Reel. deck-zip.wav is made from deck-reel.wav, wound faster, with the motor and two clicks.

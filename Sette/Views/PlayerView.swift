@@ -330,6 +330,7 @@ struct PlayerView: View {
             tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup, trial: trial, pulled: pulled,
             snapped: snapped != nil
         )
+            .environment(\.reelRush, deck.rush)
             .frame(width: height, height: width)
             .rotationEffect(.degrees(90))
             .frame(width: width, height: height)

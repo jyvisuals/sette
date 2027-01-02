@@ -214,9 +214,21 @@ struct RecorderBar: View {
             .frame(height: Self.height)
             .background(alignment: .top) {
                 // As tall as the whole recorder, so its light falls the same way when it comes up.
-                if !loose { ShoeboxBody().frame(height: 800) }
+                if !loose {
+                    ZStack(alignment: .top) {
+                        NextStack().offset(y: -NextStack.peek)
+                        ShoeboxBody().frame(height: 800)
+                    }
+                }
             }
             .mask { Rectangle().padding(.top, -24) }
+            // It gives a little when a case lands behind it.
+            .keyframeAnimator(initialValue: 0.0, trigger: model.landings) { bar, sink in
+                bar.offset(y: sink)
+            } keyframes: { _ in
+                CubicKeyframe(3, duration: 0.07)
+                SpringKeyframe(0, duration: 0.3, spring: .bouncy)
+            }
             .contentShape(Rectangle())
             .simultaneousGesture(
                 DragGesture(minimumDistance: 8, coordinateSpace: .global)

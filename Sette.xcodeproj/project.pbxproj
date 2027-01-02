@@ -30,6 +30,9 @@
 		C11C05D655881046EAD7115A /* Plastic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39CFE642C239077BC5394E92 /* Plastic.swift */; };
 		465D2495BBC99ACC551205CF /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45A160ADA76FB23208915AAE /* Library.swift */; };
 		586B7BECF5F9BD424B9BD54C /* AddShow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38CF02E1BD7F533B4C0BAF9 /* AddShow.swift */; };
+		68C821EC9079E5B1915F5518 /* Rack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396BE59BCCEA8E3AF26E25DF /* Rack.swift */; };
+		2DD5AD5BBDDDADEBCA5A721B /* NextStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1903AB4840C78AD4E1FE38 /* NextStack.swift */; };
+		61F769F2A640F1BD9FB626DD /* Opening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E22263914725DC20B2DF1EA /* Opening.swift */; };
 		327F9816B3A05EEFD01B8D8A /* Poster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92DEB55F8EB851CF567C250D /* Poster.swift */; };
 		9DEA7B46074EB13BEF2C5CE7 /* Recorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56FED0219D077B1B503081F2 /* Recorder.swift */; };
 		6D9155EB586F847BF16289E2 /* Downloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D10126349CC5CF3030040A /* Downloads.swift */; };
@@ -56,6 +59,7 @@
 		DC1E9951AF4D4999BADE4CA1 /* deck-slide.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00B17A60636143DA9A3FD485 /* deck-slide.wav */; };
 		B8C031C594864B819346F746 /* deck-switch.wav in Resources */ = {isa = PBXBuildFile; fileRef = 543A1BB8405541378D77372B /* deck-switch.wav */; };
 		FD6F0637A9AA4777B56DA601 /* deck-wheel.wav in Resources */ = {isa = PBXBuildFile; fileRef = 94886356321344CBA1CCC436 /* deck-wheel.wav */; };
+		CF9E2B6BC83A1B8EE8857980 /* deck-zip.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5FCEBEA4D61483069088B4E8 /* deck-zip.wav */; };
 		63F7C6A12C6D4344A3655194 /* DeckSounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B6FAA9EDE904618A1CF2F47 /* DeckSounds.swift */; };
 		C0ECF2512CC7733BE8DC3511 /* SlowReel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 996896B31BF402D307C8C4DE /* SlowReel.swift */; };
 		AE9602D16626E2D8B3644F4C /* PlaybackSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D18845F3DB9E31958A2C068E /* PlaybackSettings.swift */; };
@@ -167,12 +171,16 @@
 		00B17A60636143DA9A3FD485 /* deck-slide.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-slide.wav"; sourceTree = "<group>"; };
 		543A1BB8405541378D77372B /* deck-switch.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-switch.wav"; sourceTree = "<group>"; };
 		94886356321344CBA1CCC436 /* deck-wheel.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-wheel.wav"; sourceTree = "<group>"; };
+		5FCEBEA4D61483069088B4E8 /* deck-zip.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "deck-zip.wav"; sourceTree = "<group>"; };
 		8B6FAA9EDE904618A1CF2F47 /* DeckSounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckSounds.swift; sourceTree = "<group>"; };
 		996896B31BF402D307C8C4DE /* SlowReel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlowReel.swift; sourceTree = "<group>"; };
 		98B6F5691DC082312AC7223A /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		9DB198335B2A365BCE39A9D0 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
 		A1F0C212B00169FB5F6698E6 /* SetteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetteApp.swift; sourceTree = "<group>"; };
 		A38CF02E1BD7F533B4C0BAF9 /* AddShow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddShow.swift; sourceTree = "<group>"; };
+		396BE59BCCEA8E3AF26E25DF /* Rack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rack.swift; sourceTree = "<group>"; };
+		1D1903AB4840C78AD4E1FE38 /* NextStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextStack.swift; sourceTree = "<group>"; };
+		7E22263914725DC20B2DF1EA /* Opening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Opening.swift; sourceTree = "<group>"; };
 		92DEB55F8EB851CF567C250D /* Poster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Poster.swift; sourceTree = "<group>"; };
 		56FED0219D077B1B503081F2 /* Recorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recorder.swift; sourceTree = "<group>"; };
 		A9873293E59C93B5778EADB6 /* Shows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shows.swift; sourceTree = "<group>"; };
@@ -219,6 +227,7 @@
 				00B17A60636143DA9A3FD485 /* deck-slide.wav */,
 				543A1BB8405541378D77372B /* deck-switch.wav */,
 				94886356321344CBA1CCC436 /* deck-wheel.wav */,
+				5FCEBEA4D61483069088B4E8 /* deck-zip.wav */,
 			);
 			path = Sounds;
 			sourceTree = "<group>";
@@ -227,6 +236,9 @@
 			isa = PBXGroup;
 			children = (
 				A38CF02E1BD7F533B4C0BAF9 /* AddShow.swift */,
+				396BE59BCCEA8E3AF26E25DF /* Rack.swift */,
+				1D1903AB4840C78AD4E1FE38 /* NextStack.swift */,
+				7E22263914725DC20B2DF1EA /* Opening.swift */,
 				92DEB55F8EB851CF567C250D /* Poster.swift */,
 				56FED0219D077B1B503081F2 /* Recorder.swift */,
 				C972F406B346083909246229 /* CaseTransfer.swift */,
@@ -516,6 +528,7 @@
 				DC1E9951AF4D4999BADE4CA1 /* deck-slide.wav in Resources */,
 				B8C031C594864B819346F746 /* deck-switch.wav in Resources */,
 				FD6F0637A9AA4777B56DA601 /* deck-wheel.wav in Resources */,
+				CF9E2B6BC83A1B8EE8857980 /* deck-zip.wav in Resources */,
 				ADA2BC3AF09024627424FB8F /* Directory.json in Resources */,
 				12A3A6B3D346A27216A639DB /* PrivacyInfo.xcprivacy in Resources */,
 				DF66331BA46E172AF7E190CA /* ZIPFoundation-LICENSE.txt in Resources */,
@@ -542,6 +555,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				586B7BECF5F9BD424B9BD54C /* AddShow.swift in Sources */,
+				68C821EC9079E5B1915F5518 /* Rack.swift in Sources */,
+				2DD5AD5BBDDDADEBCA5A721B /* NextStack.swift in Sources */,
+				61F769F2A640F1BD9FB626DD /* Opening.swift in Sources */,
 				327F9816B3A05EEFD01B8D8A /* Poster.swift in Sources */,
 				9DEA7B46074EB13BEF2C5CE7 /* Recorder.swift in Sources */,
 				E19853EC01A5DC8732150C25 /* CaseTransfer.swift in Sources */,
