@@ -137,6 +137,7 @@ struct RootView: View {
             if opening { Opening(lines: lines, ready: model.ready) { opening = false } }
         }
         .onChange(of: model.path) { model.pathChanged() }
+        .onChange(of: model.playerPath) { model.pathChanged() }
         .onChange(of: model.playerVisible, initial: true) { _, open in
             if open {
                 model.askAgain()

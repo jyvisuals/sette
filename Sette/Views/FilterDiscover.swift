@@ -433,10 +433,20 @@ struct PreviewView: View {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack {
                         PlayPick(pick: pick, width: 88, source: source)
-                        VStack(alignment: .leading) {
-                            Text(pick.show.title).font(.title3.bold())
-                            Text(pick.show.author).foregroundStyle(Color.quieter)
+                        Button { model.navigate(.show(pick.show.id)) } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(pick.show.title).font(.title3.bold())
+                                    Text(pick.show.author).foregroundStyle(Color.quieter)
+                                }
+                                .multilineTextAlignment(.leading)
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.quieter)
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Open show")
                     }
                     Text(pick.episode.displayTitle).font(pick.show.lettering(.title, .bold))
                     Text(pick.why).font(.handwritten(21, .title3)).foregroundStyle(Color.cream)

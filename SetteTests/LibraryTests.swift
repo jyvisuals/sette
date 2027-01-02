@@ -177,6 +177,44 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(restored.shows.isEmpty)
     }
 
+    func testLookingAtAShowLeavesNothingBehind() async throws {
+        let lib = Library(at: root)
+        var show = Podcast(id: "field", title: "Fieldwork", subscribed: false)
+        let item = Episode(
+            id: "owl", showID: show.id, title: "A call", published: 1_700_000_000, duration: 900, sample: true)
+        try await lib.look(at: show, item)
+        for n in 1...3 {
+            let more = Episode(
+                id: "more-\(n)", showID: show.id, title: "More \(n)", published: 1_600_000_000, duration: 900,
+                archived: true)
+            try await lib.insertEpisode(more)
+        }
+        var shelf = try await lib.snapshot()
+        XCTAssertEqual(shelf.shows["field"]?.subscribed, false)
+        XCTAssertTrue(Ranking.feed(shelf).isEmpty)
+        // One that went into Next and the one in the deck stay, and so does the show.
+        try await lib.sample("more-1")
+        try await lib.changeQueue(["more-1"], legacy: [])
+        try await lib.lookAway(from: "field", keeping: ["more-2"])
+        let left = try await lib.episodes(show: "field")
+        XCTAssertEqual(Set(left.map(\.id)), ["more-1", "more-2"])
+        shelf = try await lib.snapshot()
+        XCTAssertEqual(Ranking.feed(shelf).flatMap(\.visible).map(\.id), ["more-1"])
+        // Undone, and the deck moved on.
+        try await lib.changeQueue([], legacy: [])
+        try await lib.sample("more-1", false)
+        try await lib.lookAway(from: "field")
+        shelf = try await lib.snapshot()
+        XCTAssertTrue(shelf.shows.isEmpty)
+        // A show he follows from there keeps everything.
+        try await lib.look(at: show, item)
+        show.subscribed = true
+        try await lib.configure(show)
+        try await lib.lookAway(from: "field")
+        let kept = try await lib.episodes(show: "field")
+        XCTAssertEqual(kept.map(\.id), ["owl"])
+    }
+
     func testACopyBringsEverythingBack() async throws {
         let first = Library(at: root.appendingPathComponent("first"))
         let copies = root.appendingPathComponent("copies")

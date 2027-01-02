@@ -93,6 +93,14 @@ final class Session {
                 }
                 return
             }
+            if before == nil, episode.position > 120, self.shelf.shows[episode.showID]?.subscribed == false {
+                // The same for one from the page of a show he doesn’t follow.
+                self.enqueue {
+                    try await $0.sample(episode.id)
+                    try await $0.saveProgress(episode)
+                }
+                return
+            }
             self.enqueue({ try await $0.saveProgress(episode) }, reload: force || crossed || before?.played == 0)
         }
         deck.onEnd = { [weak self] item, autoplay in self?.finished(item, autoplay: autoplay) }
@@ -204,6 +212,10 @@ final class Session {
             }
             if let backup = SimulatorInput.backup { await importLibrary(backup) }
         #endif
+        for id in UserDefaults.standard.stringArray(forKey: "looking") ?? [] {
+            try? await library.lookAway(from: id, keeping: downloads.saved)
+        }
+        looking = []
         await reload()
         ready = true
         stockUp()
@@ -361,13 +373,52 @@ final class Session {
     }
 
     func navigate(_ destination: Destination) {
-        var target = destination
-        if case .show(let id) = destination, shelf.shows[id] == nil,
-            let pick = picks.first(where: { $0.show.id == id })
-        {
-            target = .preview(pick.id)
+        if case .show(let id) = destination, shelf.shows[id] == nil {
+            if let pick = picks.first(where: { $0.show.id == id }) {
+                look(at: pick.show, pick.episode)
+            } else if let show = deck.show, show.id == id {
+                look(at: show, deck.episode)
+            }
         }
-        if playerVisible { playerPath.append(target) } else { path.append(target) }
+        if playerVisible { playerPath.append(destination) } else { path.append(destination) }
+    }
+
+    // MARK: A show that isn’t his
+
+    /// Shows he only opened to look at. They go again, unless something came of it.
+    @ObservationIgnored private var looking: Set<String> = [] {
+        didSet { UserDefaults.standard.set(Array(looking), forKey: "looking") }
+    }
+    /// Their episodes are on the way.
+    private(set) var fetching: Set<String> = []
+
+    private func look(at show: Podcast, _ episode: Episode?) {
+        shelf.shows[show.id] = show
+        looking.insert(show.id)
+        enqueue { try await $0.look(at: show, episode) }
+    }
+
+    /// Nobody checks the feed of a show that isn’t followed, so its page does when it’s opened.
+    func fill(_ id: String) async {
+        guard !offlineFixture, let show = shelf.shows[id], !show.subscribed, !show.feed.isEmpty,
+            show.refreshed < Date.now.timeIntervalSince1970 - 3600, fetching.insert(id).inserted
+        else { return }
+        await waitForWrites()
+        let answered = (try? await library.refresh(show)) != nil
+        fetching.remove(id)
+        if answered {
+            await reload()
+        } else if !Task.isCancelled {
+            notify("Couldn’t reach its feed. Pull down to try again.")
+        }
+    }
+
+    private func lookAway() {
+        let left = looking.filter { !path.contains(.show($0)) && !playerPath.contains(.show($0)) }
+        guard !left.isEmpty else { return }
+        looking.subtract(left)
+        let keeping = downloads.saved.union(downloads.queued).union([deck.currentID].compactMap { $0 })
+        enqueue { library in for id in left { try await library.lookAway(from: id, keeping: keeping) } }
     }
 
     func setPage(_ tab: Page) {
@@ -439,6 +490,12 @@ final class Session {
     /// Someone swiped back, or went to another page.
     func pathChanged() {
         if rack == nil, pulled.map({ path.first != .show($0.move.show.id) }) == true { pulled = nil }
+        guard !looking.isEmpty else { return }
+        Task { [weak self] in
+            // The page is still on its way out.
+            try? await Task.sleep(for: .seconds(0.8))
+            self?.lookAway()
+        }
     }
 
     private func quietly(_ change: () -> Void) {
@@ -711,7 +768,7 @@ final class Session {
         let now = Date.now.timeIntervalSince1970
         guard show.subscribed else {
             let pick = picks.first { $0.episode.id == episode.id }
-            guard !marking, episode.sample || pick != nil else { return nil }
+            guard !marking, episode.sample || shelf.episodes[episode.id]?.sample == true || pick != nil else { return nil }
             if shelf.shows[show.id] == nil, let pick {
                 enqueue({
                     try await $0.decide(pick, tryIt: true)
@@ -808,12 +865,19 @@ final class Session {
         let updated = next
         shelf.next = updated
         shelf.previousQueue = legacy
-        if move == .first || move == .last, let show = shelf.shows[item.showID] { toss(item.id, show: show, from: source) }
-        enqueue { library in try await library.changeQueue(updated, legacy: legacy, removed: (item.id, remove)) }
+        let adding = move == .first || move == .last
+        if adding, let show = shelf.shows[item.showID] { toss(item.id, show: show, from: source) }
+        // From a show he doesn’t follow. It’s a try, like one from Discover.
+        let tries = adding && !item.sample && shelf.shows[item.showID]?.subscribed == false
+        enqueue { library in
+            if tries { try await library.sample(item.id) }
+            try await library.changeQueue(updated, legacy: legacy, removed: (item.id, remove))
+        }
         notify(message) { [weak self] in
             self?.shelf.next = oldNext
             self?.shelf.previousQueue = oldLegacy
             self?.enqueue { library in
+                if tries { try await library.sample(item.id, false) }
                 try await library.changeQueue(oldNext, legacy: oldLegacy, removed: (item.id, item.removed))
             }
         }
@@ -834,9 +898,16 @@ final class Session {
 
     func toggleSubscription(_ show: Podcast) {
         let old = show.subscribed
-        adjustShow(show) { $0.subscribed = !old }
+        adjustShow(show) {
+            $0.subscribed = !old
+            // Or it would count as one he hasn’t played in a long time.
+            if !old { $0.added = Date.now.timeIntervalSince1970 }
+        }
         notify(old ? "Show removed" : "Following show") { [weak self] in
-            self?.adjustShow(show) { $0.subscribed = old }
+            self?.adjustShow(show) {
+                $0.subscribed = old
+                $0.added = show.added
+            }
         }
     }
 

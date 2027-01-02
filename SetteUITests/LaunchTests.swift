@@ -100,6 +100,25 @@ import XCTest
         XCTAssertTrue(app.staticTexts["After the Storm"].waitForExistence(timeout: 3))
     }
 
+    /// The third key opens the show, also when it’s one he doesn’t have.
+    func testAShowFromDiscoverOpens() {
+        launch("-show-discover")
+        horizontal(button("Try it"), from: 0.35, to: 0.65)
+        image("Keys on Discover")
+        button("swipe.Open show").tap()
+        XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
+        XCTAssertTrue(button("show.follow").isHittable)
+        XCTAssertTrue(button("play.episode").isHittable)
+        image("A show from Discover")
+        horizontal(button("play.episode"), from: 0.35, to: 0.65)
+        button("swipe.Bottom of Next").tap()
+        XCTAssertTrue(app.staticTexts["Added to Next"].waitForExistence(timeout: 3))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(button("Try it").isHittable)
+        button("tab.Feed").tap()
+        XCTAssertTrue(app.staticTexts["The disappearing dunes"].waitForExistence(timeout: 5))
+    }
+
     func testChangingTapesAndWinding() throws {
         launch("-show-player")
         let tape = button("player.tape")

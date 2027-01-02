@@ -494,6 +494,11 @@ struct ShowView: View {
                             .padding(.bottom, 8)
                             .accessibilityIdentifier("show.silence")
                         }
+                        if !show.subscribed {
+                            Button("Follow show") { follow(show) }
+                                .buttonStyle(SetteButton(primary: true, wide: true)).padding(.bottom, 8)
+                                .accessibilityIdentifier("show.follow")
+                        }
                         if show.feed.isEmpty {
                             Button("Link an RSS feed", systemImage: "link") {
                                 model.linkingShow = show
@@ -510,7 +515,9 @@ struct ShowView: View {
                         if items.count >= limit {
                             ProgressView().frame(maxWidth: .infinity).onAppear { limit += 60 }
                         }
-                        if items.isEmpty && !loading {
+                        if model.fetching.contains(id) {
+                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20)
+                        } else if items.isEmpty && !loading {
                             Text(search.isEmpty ? "No episodes here yet." : "No episodes match that search.")
                                 .foregroundStyle(Color.quieter).padding(.vertical, 16)
                         }
@@ -556,12 +563,15 @@ struct ShowView: View {
         .shutsRows()
         .sheet(isPresented: $adjusting) { if let show { AdjustTapeView(show: show) } }
         .refreshable { if let show { await model.refresh([show]) } }
+        .task { await model.fill(id) }
         .task(id: "\(model.revision)-\(search)-\(limit)-\(removed)") { await load() }
     }
 
     private func follow(_ show: Podcast) {
         model.toggleSubscription(show)
-        if !show.subscribed { Task { await model.refresh([show]) } }
+        // Its page may just have done that.
+        guard !show.subscribed, show.refreshed < Date.now.timeIntervalSince1970 - 3600 else { return }
+        Task { await model.refresh([show]) }
     }
 
     private func load() async {
