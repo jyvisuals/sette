@@ -13,19 +13,8 @@ final class DeckSounds: @unchecked Sendable {
         case toggle = "switch"
         case hiss
 
+        /// The recordings are levelled against each other, a little under the voices in an episode.
         var url: URL? { Bundle.main.url(forResource: "deck-" + rawValue, withExtension: "wav") }
-        /// Well under the voices in an episode.
-        var volume: Float {
-            // The mechanical controls are up 1.5 dB together. The hiss is already mixed.
-            let trim: Float = 1.1885
-            switch self {
-            case .hiss: return 1
-            case .zip: return 0.5
-            case .slide: return 0.5 * trim
-            case .wheel: return 0.45 * trim
-            default: return 0.34 * trim
-            }
-        }
     }
 
     static let shared = DeckSounds()
@@ -61,20 +50,20 @@ final class DeckSounds: @unchecked Sendable {
     func play(_ cue: Cue, from start: Double = 0) {
         queue.async { [self] in
             guard allowed, let player = player(cue) else { return }
-            player.volume = cue.volume
+            player.volume = 1
             player.currentTime = start
             player.play()
         }
     }
 
-    /// The hiss is just the steady part of the recording, with its own 2.5 s fade.
+    /// The motor comes up to speed over the steady part of a tape recording, with its own 2.5 s fade.
     /// Don't hold the episode back if the sound is unavailable.
     func startHiss() async -> Bool {
         await withCheckedContinuation { result in
             queue.async { [self] in
                 guard allowed, let sound = player(.hiss) else { return result.resume(returning: false) }
                 sound.currentTime = 0
-                sound.volume = Cue.hiss.volume
+                sound.volume = 1
                 result.resume(returning: sound.play())
             }
         }

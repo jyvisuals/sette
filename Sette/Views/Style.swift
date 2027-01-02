@@ -20,8 +20,8 @@ extension Color {
     static let buttonFill = Color.white.opacity(0.115)
     static let keyInk = Color(hex: "#2D2132")
     static let insert = Color(hex: "#FFF3DA")
-    /// Notes written on paper.
-    static let ballpoint = Color(hex: "#2B4A9F")
+    /// Notes written on dark card.
+    static let ballpoint = Color(hex: "#9DB8F5")
     static let tapeYellow = Color(hex: "#FFBE34")
     static let neutralCover = Color(hex: CoverColor.neutral)
     /// The icon’s stripes, always in this order from top to bottom.

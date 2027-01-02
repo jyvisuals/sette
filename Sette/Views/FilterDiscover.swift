@@ -202,8 +202,8 @@ private struct RemixButton: View {
                 Text("Remix").font(.subheadline.bold())
             }
             .padding(.horizontal, 14).frame(minHeight: 38)
-            .foregroundStyle(Color.backgroundInk)
-            .background(Color.paper, in: RoundedRectangle(cornerRadius: 11))
+            .foregroundStyle(Color.paper)
+            .background(Color.buttonFill, in: RoundedRectangle(cornerRadius: 11))
             .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -221,32 +221,33 @@ extension Font {
     }
 }
 
-/// The day’s picks, written on a cassette insert.
+/// The day’s picks, written on a cassette insert. It’s dark card, so the page doesn’t light up a room.
 private struct Mixtape: View {
     let picks: [Pick]
     var remixing = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("A mix for Jon").font(.handwritten(35, .largeTitle))
+            Text("A mix for Jon").font(.handwritten(35, .largeTitle)).foregroundStyle(Color.cream)
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 9)
             TapeStripes().frame(height: 20)
             if picks.isEmpty {
                 ForEach(0..<5) { _ in
-                    Color.keyInk.opacity(0.16).frame(height: 1).padding(.top, 70).padding(.horizontal, 16)
+                    Color.separator.frame(height: 1).padding(.top, 70).padding(.horizontal, 16)
                 }
                 Text(remixing ? "Recording over it…" : "Looking for fresh episodes…")
                     .font(.handwritten(20, .body)).padding(16)
             } else {
                 ForEach(picks) { pick in
                     MixRow(pick: pick)
-                    if pick.id != picks.last?.id { Color(hex: "#E2CFA8").frame(height: 1) }
+                    if pick.id != picks.last?.id { Color.separator.frame(height: 1) }
                 }
             }
         }
-        .foregroundStyle(Color.keyInk)
+        .foregroundStyle(Color.paper)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.insert)
+        .background(Color.shell)
         .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.08)) }
     }
 }
 
@@ -282,7 +283,7 @@ private struct MixRow: View {
                     .frame(maxHeight: .infinity, alignment: .top)
                 Button(action: open) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(pick.show.title).font(.handwritten(22, .title3))
+                        Text(pick.show.title).font(.handwritten(22, .title3)).foregroundStyle(Color.cream)
                         Text(pick.episode.displayTitle).font(.subheadline.bold()).lineLimit(3)
                         // A note from whoever made the tape.
                         Text(pick.why).font(.handwritten(18, .callout)).foregroundStyle(Color.ballpoint)
@@ -301,8 +302,8 @@ private struct MixRow: View {
                 } label: {
                     Image(systemName: taken ? "checkmark" : "plus").font(.headline.bold())
                         .contentTransition(.symbolEffect(.replace))
-                        .foregroundStyle(taken ? Color.keyInk : .insert)
-                        .frame(width: 44, height: 44).background(taken ? Color.tapeYellow : .keyInk, in: Circle())
+                        .foregroundStyle(taken ? Color.keyInk : .cream)
+                        .frame(width: 44, height: 44).background(taken ? Color.tapeYellow : .buttonFill, in: Circle())
                         .animation(.easeOut(duration: 0.18), value: taken)
                 }
                 .buttonStyle(.plain)
@@ -311,7 +312,7 @@ private struct MixRow: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14).padding(.vertical, 12)
-            .background(Color.insert)
+            .background(Color.shell)
             .contextMenu {
                 Button("Play next", systemImage: "text.insert") { model.take(pick, .first, from: source) }
                 Button("Bottom of Next", systemImage: "text.append") { model.take(pick, .last, from: source) }

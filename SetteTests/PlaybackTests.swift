@@ -376,11 +376,17 @@ final class PlaybackTests: XCTestCase {
     @MainActor func testHissAndMechanicalLevels() throws {
         let hiss = try AVAudioPlayer(contentsOf: XCTUnwrap(DeckSounds.Cue.hiss.url))
         XCTAssertEqual(hiss.duration, 0.818 + 2.5, accuracy: 0.001)
-        XCTAssertEqual(DeckSounds.Cue.hiss.volume, 1)
-        XCTAssertEqual(DeckSounds.Cue.zip.volume, 0.5)
-        for cue in DeckSounds.Cue.allCases where cue != .hiss && cue != .zip {
-            let old: Float = cue == .slide ? 0.5 : (cue == .wheel ? 0.45 : 0.34)
-            XCTAssertEqual(20 * log10(cue.volume / old), 1.5, accuracy: 0.01)
+        // Loud enough for a phone’s own speaker: every recording reaches up near full scale, and none goes over.
+        for cue in DeckSounds.Cue.allCases {
+            let file = try AVAudioFile(forReading: XCTUnwrap(cue.url))
+            let sound = try XCTUnwrap(
+                AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+            try file.read(into: sound)
+            let samples = UnsafeBufferPointer(
+                start: try XCTUnwrap(sound.floatChannelData)[0], count: Int(sound.frameLength))
+            let peak = 20 * log10(samples.reduce(0) { max($0, abs($1)) })
+            XCTAssertLessThan(peak, -1, cue.rawValue)
+            XCTAssertGreaterThan(peak, cue == .hiss ? -18 : (cue == .zip ? -12 : -8), cue.rawValue)
         }
     }
 

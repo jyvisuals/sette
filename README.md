@@ -35,7 +35,7 @@ A slight pull slides the tape out of its case as you swipe. A tap of feedback ma
 
 On iOS 26 and later the lock screen shows the recorder with its reels turning. In Low Power Mode, with Reduce Motion, or while it’s paused the picture stands still. Everywhere else, like the Dynamic Island, you see the tape by itself.
 
-When you start a tape or change episodes by hand, a little hiss comes in as the door latches. The voice comes up over it and the hiss fades away. Resuming a pause and automatic advances stay immediate. Turn off **Deck sounds** to skip the lead-in.
+When you start a tape or change episodes by hand, the motor whirs up as the door latches, with a little tape hiss. The voice comes up over it and both fade away. Resuming a pause and automatic advances stay immediate. Turn off **Deck sounds** to skip the lead-in.
 
 Drag the reels or the time slider to hear **Slow Reel**, a sweep of the episode in the direction you’re winding. It fades when you stop moving. Only audio already on the phone is used, so sections that haven’t downloaded yet stay quiet. The skip keys keep their own clicks. Turn **Deck sounds** off in playback settings. The mechanical clicks and clunks are CC0. Their sources are in [Sources.csv](Sette/Sounds/Sources.csv).
 
