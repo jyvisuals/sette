@@ -259,6 +259,25 @@ final class PlaybackTests: XCTestCase {
             }
             XCTAssertNotEqual(TapeBox.shows(.front, at: angle), TapeBox.shows(.back, at: angle))
         }
+        // Pushed to the left, the other edge comes around.
+        for angle in [-20.0, -60, -120, -160] {
+            for y in [0.0, 475] {
+                let front = CGPoint(x: 300, y: y).applying(box.projection(.front, at: angle))
+                let near = CGPoint(x: 0, y: y).applying(box.projection(.edge, at: angle))
+                let back = CGPoint(x: 0, y: y).applying(box.projection(.back, at: angle))
+                let far = CGPoint(x: box.depth, y: y).applying(box.projection(.edge, at: angle))
+                XCTAssertEqual(front.x, near.x, accuracy: 0.01)
+                XCTAssertEqual(front.y, near.y, accuracy: 0.01)
+                XCTAssertEqual(back.x, far.x, accuracy: 0.01)
+                XCTAssertEqual(back.y, far.y, accuracy: 0.01)
+            }
+            XCTAssertNotEqual(TapeBox.shows(.front, at: angle), TapeBox.shows(.back, at: angle))
+        }
+        for corner in [CGPoint.zero, CGPoint(x: 300, y: 475)] {
+            let moved = corner.applying(box.projection(.back, at: -180))
+            XCTAssertEqual(moved.x, corner.x, accuracy: 0.01)
+            XCTAssertEqual(moved.y, corner.y, accuracy: 0.01)
+        }
     }
 
     @MainActor func testCaseWindowReflectsTheEpisodeEvenWithoutRunningAClock() throws {
@@ -349,6 +368,43 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(stroke.seek(distance: 360, span: 350, duration: 100, end: 0.4), 100)
         XCTAssertEqual(stroke.seek(distance: -240, span: 350, duration: 100, end: 0.4), 0)
         XCTAssertEqual(TapeStroke(delta: across, start: 0, position: 40).axis, .change)
+        // A long show doesn’t fly by. The whole tape is half an hour.
+        XCTAssertEqual(stroke.seek(distance: 175, span: 350, duration: 10_800, end: 0.5), 940)
+        XCTAssertTrue(TapeStroke.isTap(CGSize(width: 3, height: 14), lasting: 0.1))
+        XCTAssertFalse(TapeStroke.isTap(CGSize(width: 3, height: 14), lasting: 0.5))
+        XCTAssertFalse(TapeStroke.isTap(down, lasting: 0.1))
+        XCTAssertTrue(TapeStroke.leaves(down))
+        XCTAssertTrue(TapeStroke.leaves(CGSize(width: 5, height: -80)))
+        XCTAssertFalse(TapeStroke.leaves(across))
+        XCTAssertFalse(TapeStroke.leaves(CGSize(width: 70, height: 80)))
+    }
+
+    func testTheCatchGivesWayAtOnePoint() {
+        XCTAssertEqual(TapeStroke.pull(8), 0)
+        XCTAssertEqual(TapeStroke.pull(64), 0.5, accuracy: 0.01)
+        XCTAssertLessThan(TapeStroke.pull(117), 1)
+        XCTAssertEqual(TapeStroke.pull(TapeStroke.catchPoint), 1)
+        XCTAssertEqual(TapeStroke.pull(-300), -1)
+        // With no other tape to put in, it never gets there.
+        XCTAssertLessThan(TapeStroke.pull(2000, blocked: true), 0.6)
+        // The change goes on from exactly where the finger left it.
+        for style in TapeTransition.allCases {
+            let cycle = DoorCycle(change: .swap, outgoing: nil, style: style, head: style.lead)
+            let done = Date.now.timeIntervalSince(cycle.start) / cycle.duration
+            XCTAssertEqual(done, style.lead, accuracy: 0.05)
+        }
+        XCTAssertEqual(TapeMotion.frame(.swap, at: TapeTransition.classic.lead).open, 1)
+    }
+
+    func testOnlyTheWheelsWind() {
+        let deck = CGSize(width: 352, height: 600)
+        let wheels = TapeStroke.wheels(in: deck)
+        XCTAssertTrue(wheels.contains(CGPoint(x: 167, y: 150)))
+        XCTAssertTrue(wheels.contains(CGPoint(x: 167, y: 300)))
+        XCTAssertTrue(wheels.contains(CGPoint(x: 167, y: 450)))
+        for point in [CGPoint(x: 40, y: 300), CGPoint(x: 320, y: 300), CGPoint(x: 167, y: 60), CGPoint(x: 167, y: 560)] {
+            XCTAssertFalse(wheels.contains(point))
+        }
     }
 
     @MainActor func testEveryHandFitsTheStrip() {
@@ -620,7 +676,7 @@ final class PlaybackTests: XCTestCase {
         let stacked = try await XCTUnwrapAsync(await CassettePrint.slide(name))
         XCTAssertLessThan(stacked, 0.5)
         let low = cover(
-            busy: true, paper: .gray, [("FIELDNOTES", 84, 450)], band: CGRect(x: 0, y: 420, width: 600, height: 180))
+            busy: true, paper: .gray, [("NOTES", 150, 430)], band: CGRect(x: 0, y: 420, width: 600, height: 180))
         let words = try await XCTUnwrapAsync(await CassettePrint.slide(low))
         XCTAssertGreaterThan(words, 0.5)
         let plain = cover(busy: false, paper: .white, [("Small words", 60, 90)])

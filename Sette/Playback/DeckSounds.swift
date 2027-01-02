@@ -43,11 +43,12 @@ final class DeckSounds: @unchecked Sendable {
         return player
     }
 
-    func play(_ cue: Cue) {
+    /// From partway in, when a hand already did the first part of the move.
+    func play(_ cue: Cue, from start: Double = 0) {
         queue.async { [self] in
             guard allowed, let player = player(cue) else { return }
             player.volume = cue.volume
-            player.currentTime = 0
+            player.currentTime = start
             player.play()
         }
     }

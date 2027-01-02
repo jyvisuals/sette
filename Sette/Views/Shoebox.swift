@@ -128,33 +128,11 @@ struct RunningLamp: View {
     }
 }
 
-/// The small black key beside the speaker.
-struct PanelKey: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6)
-        configuration.label
-            .foregroundStyle(Color(hex: "#F7EEDD"))
-            .frame(width: 46, height: 40)
-            .background {
-                shape.fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(hex: "#353137"), location: 0), .init(color: Color(hex: "#1B181D"), location: 0.13),
-                            .init(color: Color(hex: "#131115"), location: 0.76), .init(color: Color(hex: "#09080A"), location: 1),
-                        ], startPoint: .top, endPoint: .bottom))
-                shape.fill(.black.opacity(configuration.isPressed ? 0.4 : 0))
-            }
-            .overlay { shape.inset(by: -0.5).stroke(.black, lineWidth: 1) }
-            .overlay { shape.inset(by: -1.5).stroke(.white.opacity(0.17), lineWidth: 1) }
-            .frame(width: 50, height: 46).contentShape(Rectangle())
-    }
-}
-
 /// The loaded tape as a solid box that can turn over. It stands upright, with the notes on its back.
 struct TurningTape<Back: View>: View {
     let tape: LoadedTape
     let playing: Bool
-    /// 0 shows the front, 180 the back.
+    /// 0 shows the front, 180 and -180 the back. A tape pushed to the left turns below zero.
     let angle: Double
     /// Height of the upright tape.
     let height: CGFloat
@@ -197,10 +175,11 @@ struct TapeBox {
 
     /// A side is only drawn while it faces the listener.
     static func shows(_ side: Side, at angle: Double) -> Bool {
-        switch side {
-        case .front: angle < 90
-        case .back: angle >= 90
-        case .edge: angle > 0.5 && angle < 179.5
+        let turn = abs(angle).truncatingRemainder(dividingBy: 360)
+        return switch side {
+        case .front: turn < 90 || turn >= 270
+        case .back: turn >= 90 && turn < 270
+        case .edge: turn.truncatingRemainder(dividingBy: 180) > 0.5 && turn.truncatingRemainder(dividingBy: 180) < 179.5
         }
     }
 
@@ -214,8 +193,10 @@ struct TapeBox {
             transform = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, half)
             transform = CATransform3DConcat(transform, CATransform3DMakeRotation(.pi, 0, 1, 0))
         case .edge:
+            // The edge that comes around depends on which way it turns.
+            let left = sin(angle * .pi / 180) >= 0
             transform = CATransform3DMakeTranslation(-half, -size.height / 2, size.width / 2)
-            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(-.pi / 2, 0, 1, 0))
+            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(left ? -.pi / 2 : .pi / 2, 0, 1, 0))
         }
         transform = CATransform3DConcat(transform, CATransform3DMakeRotation(angle * .pi / 180, 0, 1, 0))
         transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(0, 0, -half))

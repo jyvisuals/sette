@@ -21,6 +21,13 @@ struct PlayerView: View {
     @State private var cover: (url: String, image: UIImage)?
     @State private var order: [String] = []
     @State private var stroke: TapeStroke?
+    /// How far a finger has pulled the tape out, as a part of the whole change.
+    @State private var pulled = 0.0
+    @State private var trial: (next: LoadedTape, cycle: DoorCycle)?
+    /// What the finger did of the change that comes next.
+    @State private var head = 0.0
+    /// This drag has turned the tape over already.
+    @State private var turnedOver = false
     @GestureState private var dragging = false
 
     private var deck: Deck { model.deck }
@@ -89,6 +96,12 @@ struct PlayerView: View {
                     cover = (show.artwork, image)
                     deck.setArtwork(image, for: show.id)
                     if show.coverColor.isEmpty { model.learnColor(show.id, from: image) }
+                    // Have the next tape’s label ready, for when this one is pulled out.
+                    if let next = neighbor(1), let url = URL.podcast(next.show.artwork),
+                        let art = await Artwork.shared.thumbnail(url, pixels: 512)
+                    {
+                        await CassettePrint.prepare(art, fill: model.coverFill(next.show))
+                    }
                 }
                 .task(id: notes ? episode.id : nil) {
                     guard notes else { return }
@@ -161,24 +174,18 @@ struct PlayerView: View {
 
     private var topPanel: some View {
         HStack(spacing: 0) {
-            Button {
-                model.playerVisible = false
-            } label: {
-                Chevron().stroke(style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .frame(width: 17, height: 7.5)
-            }
-            .buttonStyle(PanelKey())
-            .accessibilityLabel("Minimize player")
-            SpeakerGrille().frame(maxWidth: 142).frame(height: 44)
+            SpeakerGrille().frame(maxWidth: 196).frame(height: 44)
                 .overlay {
                     if let preview {
                         readout(preview)
+                    } else if let spot = deck.leftAt {
+                        wayBack(to: spot).transition(.opacity)
                     } else if let ads = deck.skipped {
                         skipped(ads).transition(.opacity)
                     }
                 }
                 .animation(reduced ? nil : .easeOut(duration: 0.25), value: deck.skipped)
-                .padding(.leading, 9)
+                .animation(reduced ? nil : .easeOut(duration: 0.25), value: deck.leftAt)
             Spacer(minLength: 12)
             RunningLamp(lit: deck.playing && !deck.waiting, loading: deck.waiting)
             Spacer(minLength: 12)
@@ -196,11 +203,34 @@ struct PlayerView: View {
         }
         .foregroundStyle(Color.cream)
         .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16, coordinateSpace: .global).onEnded { drag in
+                if TapeStroke.leaves(drag.translation) { model.showFeed() }
+            })
     }
 
     /// The time you are winding to.
     private func readout(_ time: Double) -> some View {
         window { Text("\(time.timecode) of \(deck.duration.timecode)") }.accessibilityHidden(true)
+    }
+
+    /// Where the tape was before it was wound a long way.
+    private func wayBack(to spot: Double) -> some View {
+        Button {
+            DeckSounds.shared.play(.rewind)
+            deck.goBack()
+        } label: {
+            window {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .heavy))
+                    Text("Back to \(spot.timecode)")
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Undoes the last wind")
+        .accessibilityIdentifier("player.back")
     }
 
     /// The ads that were just jumped over, and the way back to them.
@@ -245,9 +275,6 @@ struct PlayerView: View {
                 surface(tape, width: width, height: height, pickup: pickup)
                     .accessibilityHidden(turning)
                     .overlay { if turning { turned(tape, width: width, height: height) } }
-                    .overlay(alignment: .bottom) {
-                        arrow(height: height, shot: shot)
-                    }
                     .offset(x: shot?.recorderX ?? 0)
                 if let pickup {
                     OpenCase(tape: tape, pose: pickup.pose, scene: pickup.scene, front: true)
@@ -261,7 +288,9 @@ struct PlayerView: View {
     /// The deck is drawn lying down. Stand it on its end.
     private func surface(_ tape: LoadedTape, width: CGFloat, height: CGFloat, pickup: TapeHinge.Pickup?) -> some View {
         let running = landing == nil && deck.playing && !deck.waiting && preview == nil
-        return CassetteDeck(tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup)
+        return CassetteDeck(
+            tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup, trial: trial, pulled: pulled
+        )
             .frame(width: height, height: width)
             .rotationEffect(.degrees(90))
             .frame(width: width, height: height)
@@ -269,7 +298,7 @@ struct PlayerView: View {
             .onTapGesture {
                 if cycle == nil && stroke == nil && !turning { tapPlay() }
             }
-            .gesture(tapeGesture(span: height))
+            .gesture(tapeGesture(tape, size: CGSize(width: width, height: height)))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(tape.show.title), \(tape.episode.displayTitle)")
             .accessibilityValue(timeLabel)
@@ -283,6 +312,8 @@ struct PlayerView: View {
             .accessibilityAction(named: "Back 15 seconds") { deck.skip(-15) }
             .accessibilityAction(named: "Show notes") { show(notes: true) }
             .accessibilityAction(named: "Open show") { model.navigate(.show(tape.show.id)) }
+            .accessibilityAction(named: "Back to Feed") { model.showFeed() }
+            .accessibilityAction(.escape) { model.showFeed() }
     }
 
     private func tapPlay() {
@@ -305,6 +336,7 @@ struct PlayerView: View {
                 )
                 .allowsHitTesting(notes)
                 .accessibilityHidden(!notes)
+                .modifier(AcrossPan(changed: { turnBack($0) }, ended: { endTurnBack() }))
             }
             // The cassette sits a little off center in its bay.
             .offset(x: (264 - 33 - 505 * 0.987 / 2) * scale)
@@ -316,56 +348,104 @@ struct PlayerView: View {
         .onAppear { if notes && angle != 180 { turn(to: 180) } }
     }
 
-    /// Cut into the deck in the gap below the tape.
-    private func arrow(height: CGFloat, shot: CaseTransfer?) -> some View {
-        Button {
-            show(notes: !notes)
-        } label: {
-            let stroke = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-            ZStack {
-                Chevron().stroke(.black, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                    .offset(y: -1)
-                Chevron().stroke(Color(hex: "#A3958D"), style: stroke)
-            }
-            .frame(width: 42, height: 9)
-            .rotationEffect(.degrees(notes ? 180 : 0))
-            .animation(reduced ? nil : .easeInOut(duration: 0.4), value: notes)
-            .padding(.bottom, height * 0.031)
-            .frame(width: 150, height: 44, alignment: .bottom)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .opacity(shot.map { 1 - $0.motion.open } ?? (cycle == nil ? 1 : 0))
-        .animation(reduced || shot != nil ? nil : Motion.change, value: cycle == nil)
-        .accessibilityLabel(notes ? "Turn the tape back over" : "Show notes")
-        .accessibilityIdentifier("player.notes")
-    }
-
-    private func show(notes open: Bool) {
+    /// `onward` keeps turning the same way instead of going back the way it came.
+    private func show(notes open: Bool, onward: Bool = false) {
         guard open != notes, !open || cycle == nil else { return }
         notes = open
         DeckSounds.shared.play(.slide)
         if open && !turning {
             turning = true  // It starts to turn once it is on screen.
         } else {
-            turn(to: open ? 180 : 0)
+            turn(to: open ? 180 : (onward ? 360 : 0))
         }
     }
 
     private func turn(to target: Double) {
         guard !reduced else {
-            angle = target
-            turning = target > 0
+            angle = target.truncatingRemainder(dividingBy: 360)
+            turning = notes
             return
         }
         turns += 1
         let current = turns
-        withAnimation(.timingCurve(0.45, 0.05, 0.2, 1, duration: 0.72)) {
+        withAnimation(.timingCurve(0.45, 0.05, 0.2, 1, duration: max(0.3, 0.72 * abs(target - angle) / 180))) {
             angle = target
         } completion: {
             // A turn that was reversed halfway also lands here.
-            if current == turns && !notes { turning = false }
+            guard current == turns, !notes else { return }
+            turning = false
+            angle = 0
         }
+    }
+
+    // MARK: Across the tape
+
+    /// Follow a finger across. To the left the glass opens on its hinge, for the next tape. To the right the
+    /// tape starts to turn over. Nothing clicks, and nothing has changed, until the catch gives way.
+    private func pull(_ distance: CGFloat, from tape: LoadedTape) {
+        let next = neighbor(1)
+        let amount = TapeStroke.pull(distance, blocked: distance < 0 && next == nil)
+        if amount <= 0 {
+            if turning {
+                angle = 0
+                turning = false
+            }
+            if !reduced {
+                if trial == nil, let next {
+                    let loaded = LoadedTape(
+                        episode: next.episode, show: next.show, image: artwork(next.show),
+                        progress: next.episode.fraction, fill: model.coverFill(next.show))
+                    trial = (loaded, DoorCycle(change: .swap, outgoing: tape, style: transition, direction: -1))
+                }
+                pulled = -amount * transition.lead
+            }
+            guard amount <= -1, let next else { return }
+            giveWay()
+            head = reduced ? 0 : transition.lead
+            load(next, toward: -1)
+        } else {
+            pulled = 0
+            if !reduced {
+                turning = true
+                angle = 52 * amount
+            }
+            guard amount >= 1 else { return }
+            giveWay()
+            show(notes: true)
+        }
+    }
+
+    /// The catch clicks once. Whatever else this finger does, it’s done.
+    private func giveWay() {
+        stroke?.spent = true
+        DeckSounds.shared.play(.toggle)
+        if DeckFeel.enabled { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.9) }
+    }
+
+    /// Let go too soon, and it falls back into place without a sound.
+    private func fallBack() {
+        if pulled > 0 {
+            withAnimation(reduced ? nil : .spring(duration: 0.32, bounce: 0.1)) { pulled = 0 } completion: {
+                if pulled == 0 { trial = nil }
+            }
+        }
+        if turning && !notes { turn(to: 0) }
+    }
+
+    /// On the back, a finger going either way brings the front around.
+    private func turnBack(_ distance: CGFloat) {
+        guard notes, !turnedOver else { return }
+        let amount = TapeStroke.pull(distance)
+        if !reduced { angle = 180 + 52 * amount }
+        guard abs(amount) >= 1 else { return }
+        turnedOver = true
+        giveWay()
+        show(notes: false, onward: amount > 0)
+    }
+
+    private func endTurnBack() {
+        if notes && !turnedOver && angle != 180 { turn(to: 180) }
+        turnedOver = false
     }
 
     private func putTapeBack() {
@@ -384,7 +464,10 @@ struct PlayerView: View {
         // A pop from Show brings this view back with the same tape. Keep its
         // notes side visible without replaying the arrival or resetting the time.
         guard loadedID != id else { return }
+        // The finger that pulled the last tape out can still be down. It has done its part.
+        let pulling = stroke?.spent == true ? stroke : nil
         clearStroke()
+        stroke = pulling
         putTapeBack()
         scrubber = false
         person = ""
@@ -395,6 +478,9 @@ struct PlayerView: View {
             if !order.contains(id) { order.insert(id, at: 0) }
         }
         actOutArrival()
+        head = 0
+        pulled = 0
+        trial = nil
         loadedID = id
     }
 
@@ -414,7 +500,10 @@ struct PlayerView: View {
             return
         }
         guard empty || old != nil else { return }
-        if heard { DeckSounds.shared.play(empty || reduced ? .insert : .change) }
+        if heard {
+            DeckSounds.shared.play(
+                empty || reduced ? .insert : .change, from: head * TapeMotion.Change.swap.duration)
+        }
         guard !reduced else { return }
         if empty {
             // With no outgoing cassette there is nothing to turn over or slide away.
@@ -423,15 +512,25 @@ struct PlayerView: View {
             let previous = LoadedTape(
                 episode: episode, show: show, image: artwork(show), progress: episode.fraction,
                 fill: model.coverFill(show))
-            cycle = DoorCycle(change: .swap, outgoing: previous, style: transition, direction: direction)
+            cycle = DoorCycle(
+                change: .swap, outgoing: previous, style: transition, direction: direction, head: head)
             direction = 1
         }
     }
 
     private func changeTape(_ direction: Int) {
-        guard cycle == nil, let id = deck.currentID, let index = order.firstIndex(of: id), order.count > 1 else {
-            return
-        }
+        guard cycle == nil, let next = neighbor(direction) else { return }
+        load(next, toward: -direction)
+    }
+
+    private func load(_ next: (episode: Episode, show: Podcast), toward direction: Int) {
+        self.direction = direction
+        model.choose(next.episode, show: next.show, open: false, autoplay: deck.playing)
+    }
+
+    /// The tape that comes after this one, or before it.
+    private func neighbor(_ direction: Int) -> (episode: Episode, show: Podcast)? {
+        guard let id = deck.currentID, let index = order.firstIndex(of: id), order.count > 1 else { return nil }
         for step in 1..<order.count {
             let next = order[(index + direction * step + order.count) % order.count]
             let trial = model.picks.first { $0.episode.id == next }
@@ -439,10 +538,9 @@ struct PlayerView: View {
                 let show = model.shelf.shows[item.showID] ?? trial?.show,
                 model.localAudio != nil || model.downloads.url(for: item) != nil
             else { continue }
-            self.direction = direction
-            model.choose(item, show: show, open: false, autoplay: deck.playing)
-            return
+            return (item, show)
         }
+        return nil
     }
 
     private func eject(_ tape: LoadedTape) {
@@ -463,41 +561,51 @@ struct PlayerView: View {
     }
 
     private func clearStroke() {
+        if stroke?.axis == .change, stroke?.spent != true { fallBack() }
         stroke = nil
         preview = nil
         deck.letGo()
         DeckSounds.shared.wind(false)
     }
 
-    private func tapeGesture(span: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+    private func tapeGesture(_ tape: LoadedTape, size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .local)
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
-                guard cycle == nil, !turning else { return }
+                guard cycle == nil, !notes, stroke != nil || !turning else { return }
                 let now = value.time.timeIntervalSinceReferenceDate
-                let motion = stroke ?? TapeStroke(delta: value.translation, start: now, position: deck.position)
+                var motion = stroke ?? TapeStroke(delta: value.translation, start: now, position: deck.position)
+                if stroke == nil { motion.winds = TapeStroke.wheels(in: size).contains(value.startLocation) }
                 stroke = motion
-                guard motion.axis == .seek, deck.duration > 0, now - motion.start > 0.10 else { return }
+                guard !motion.spent else { return }
+                if motion.axis == .change {
+                    pull(value.translation.width, from: tape)
+                    return
+                }
+                guard motion.winds, deck.duration > 0, now - motion.start > 0.10 else { return }
                 deck.hold()
                 preview = motion.seek(
-                    distance: value.translation.height, span: span, duration: deck.duration, end: now)
+                    distance: value.translation.height, span: size.height, duration: deck.duration, end: now)
                 // Wait until it can’t be a flick any more.
                 if now - motion.start > TapeStroke.flick { DeckSounds.shared.wind(true) }
             }
             .onEnded { value in
                 defer { clearStroke() }
-                guard let stroke, cycle == nil, !turning else { return }
+                guard let stroke, !stroke.spent, cycle == nil else { return }
                 let move = value.translation
-                if stroke.axis == .change {
-                    if abs(move.width) >= 38 { changeTape(move.width < 0 ? 1 : -1) }
-                } else if abs(move.height) > 12, deck.duration > 0 {
+                if TapeStroke.isTap(move, lasting: value.time.timeIntervalSinceReferenceDate - stroke.start) {
+                    tapPlay()
+                } else if stroke.axis == .seek, stroke.winds, abs(move.height) > 12, deck.duration > 0 {
                     if value.time.timeIntervalSinceReferenceDate - stroke.start < TapeStroke.flick {
                         DeckSounds.shared.play(move.height > 0 ? .forward : .rewind)
                     }
                     deck.seek(
                         to: stroke.seek(
-                            distance: move.height, span: span, duration: deck.duration,
+                            distance: move.height, span: size.height, duration: deck.duration,
                             end: value.time.timeIntervalSinceReferenceDate))
+                } else if stroke.axis == .seek, !stroke.winds, TapeStroke.leaves(move) {
+                    // Up or down anywhere but on the wheels is back to the Feed.
+                    model.showFeed()
                 }
             }
     }
@@ -529,6 +637,27 @@ struct PlayerView: View {
             }
         }
         .padding(.horizontal, 28).padding(.top, 12)
+    }
+}
+
+/// A pan across a page that scrolls up and down.
+private struct AcrossPan: ViewModifier {
+    let changed: (CGFloat) -> Void
+    let ended: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(CardPan(changed: changed, ended: { _ in ended() }))
+        } else {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 20, coordinateSpace: .global)
+                    .onChanged { drag in
+                        if SwipeDirection.horizontal(CGPoint(x: drag.translation.width, y: drag.translation.height)) {
+                            changed(drag.translation.width)
+                        }
+                    }
+                    .onEnded { _ in ended() })
+        }
     }
 }
 

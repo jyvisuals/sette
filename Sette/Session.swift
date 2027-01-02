@@ -87,6 +87,32 @@ final class Session {
             guard let self, playerVisible, UIApplication.shared.applicationState == .active else { return }
             DeckSounds.shared.play(.forward)
         }
+        deck.onWake = { [weak self] in
+            guard let self, let episode = deck.episode, let show = deck.show else { return }
+            play(episode, show: show, autoplay: true)
+        }
+    }
+
+    /// Put the last tape back in the deck, paused. iOS may be starting Sette only because someone pressed
+    /// Play on their headphones, so this can’t wait for a window.
+    func wake() {
+        #if targetEnvironment(simulator)
+            guard !SimulatorFixtures.enabled else { return }
+        #endif
+        deck.connect()
+        Task {
+            guard let (episode, show) = try? await library.lastTape(), deck.episode == nil else { return }
+            deck.park(episode, show: show)
+            showCover(show)
+        }
+    }
+
+    /// For the lock screen and the car, also when the player is closed.
+    private func showCover(_ show: Podcast) {
+        guard let url = URL.podcast(show.artwork) else { return }
+        Task { [deck] in
+            if let image = await Artwork.shared.thumbnail(url, pixels: 1024) { deck.setArtwork(image, for: show.id) }
+        }
     }
 
     func start() async {
@@ -235,6 +261,14 @@ final class Session {
         tapeOut = true
     }
 
+    /// Put the player away and look at the Feed. The tape stays in the deck, and keeps playing.
+    func showFeed() {
+        path = []
+        page = .feed
+        showsMode = false
+        playerVisible = false
+    }
+
     @ObservationIgnored var pickup: CasePickup?
 
     /// A tap on an episode is the only event that can lift a jacket off a list.
@@ -273,6 +307,9 @@ final class Session {
             }
             pickedByHand = byHand
             play(current, show: shelf.shows[show.id] ?? show, autoplay: autoplay)
+        } else if byHand, autoplay, !deck.playing {
+            // It’s in the deck already. All that’s missing is the sound.
+            deck.play()
         }
         if open {
             playerPath = []
@@ -284,11 +321,15 @@ final class Session {
     private func play(_ episode: Episode, show: Podcast, autoplay: Bool) {
         adSearch?.cancel()
         adSearch = nil
+        showCover(show)
+        defer { deck.setReads(HostReads.breaks(in: episode.notes), stated: episode.saidLength, for: episode.id) }
         if let file = localAudio ?? downloads.file(for: episode) ?? EpisodeCopy.file(episode.id) {
-            deck.load(episode, show: show, source: file, autoplay: autoplay)
+            let feed = localAudio == nil ? URL.podcast(episode.audio) : nil
+            deck.load(episode, show: show, source: file, spare: feed, autoplay: autoplay)
             adSearch = Task { [deck] in
-                guard let ads = await EpisodeCopy.ads(in: file, stated: episode.saidLength), !Task.isCancelled else { return }
-                deck.setAds(ads.breaks, length: ads.length, for: episode.id)
+                guard let found = await EpisodeCopy.look(in: file, stated: episode.saidLength), !Task.isCancelled
+                else { return }
+                deck.setAds(found, for: episode.id)
             }
             return
         }
@@ -319,11 +360,11 @@ final class Session {
             for await news in EpisodeCopy.make(from: feed, id: id, stated: episode.saidLength) {
                 switch news {
                 case .address(let address): together = deck.supply(address, spare: feed, for: id)
-                case .soFar(let breaks):
-                    if together { deck.setAds(breaks, length: nil, for: id) }
-                case .whole(let file, let breaks, let length):
-                    deck.rest(on: file, for: id)
-                    if let length { deck.setAds(breaks, length: length, for: id) }
+                case .soFar(let found):
+                    if together { deck.setAds(found, for: id) }
+                case .whole(let file, let found):
+                    deck.rest(on: file, for: id, matches: together)
+                    if let found { deck.setAds(found, for: id) }
                 }
             }
             guard !Task.isCancelled else { return }
@@ -333,7 +374,7 @@ final class Session {
 
     func setSkipsAds(_ on: Bool) {
         deck.skipsAds = on
-        guard on, deck.breaks.isEmpty, let episode = deck.episode, downloads.file(for: episode) == nil,
+        guard on, !deck.looked, !deck.parked, let episode = deck.episode, downloads.file(for: episode) == nil,
             localAudio == nil, EpisodeCopy.file(episode.id) == nil, let feed = URL.podcast(episode.audio)
         else { return }
         findAds(in: episode, from: feed)
@@ -611,6 +652,7 @@ final class Session {
         _ = try? await library.refresh(show)
         if let updated = try? await library.episode(episode.id), !Task.isCancelled {
             deck.updateNotes(updated)
+            deck.setReads(HostReads.breaks(in: updated.notes), stated: updated.saidLength, for: updated.id)
         }
     }
 

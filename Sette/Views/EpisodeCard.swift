@@ -30,7 +30,7 @@ enum SwipeDirection {
 }
 
 @available(iOS 18.0, *)
-private struct CardPan: UIGestureRecognizerRepresentable {
+struct CardPan: UIGestureRecognizerRepresentable {
     var changed: (CGFloat) -> Void
     var ended: (CGPoint?) -> Void
 
