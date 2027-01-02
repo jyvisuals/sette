@@ -128,8 +128,8 @@ struct TapeHinge {
     }
 }
 
-/// A drag on the upright tape. Along it winds the episode. To the right it pulls the tape out for the next
-/// one, and to the left it turns it over.
+/// A drag on the upright tape. Along the wheels it winds the episode. To the left it opens the glass for the
+/// next tape, and to the right it turns this one over.
 struct TapeStroke {
     enum Axis { case seek, change }
     /// Anything quicker is a flick.

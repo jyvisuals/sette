@@ -345,7 +345,7 @@ struct PlayerView: View {
                 .rotationEffect(.degrees(90))
                 .frame(width: width, height: height)
         }
-        .onAppear { if notes && angle != -180 { turn(to: -180) } }
+        .onAppear { if notes && angle != 180 { turn(to: 180) } }
     }
 
     /// `onward` keeps turning the same way instead of going back the way it came.
@@ -356,7 +356,7 @@ struct PlayerView: View {
         if open && !turning {
             turning = true  // It starts to turn once it is on screen.
         } else {
-            turn(to: open ? -180 : (onward ? -360 : 0))
+            turn(to: open ? 180 : (onward ? 360 : 0))
         }
     }
 
@@ -380,12 +380,12 @@ struct PlayerView: View {
 
     // MARK: Across the tape
 
-    /// Follow a finger across. To the right the glass opens, for the next tape. To the left the tape starts to
-    /// turn over. Nothing clicks, and nothing has changed, until the catch gives way.
+    /// Follow a finger across. To the left the glass opens on its hinge, for the next tape. To the right the
+    /// tape starts to turn over. Nothing clicks, and nothing has changed, until the catch gives way.
     private func pull(_ distance: CGFloat, from tape: LoadedTape) {
         let next = neighbor(1)
-        let amount = TapeStroke.pull(distance, blocked: distance > 0 && next == nil)
-        if amount >= 0 {
+        let amount = TapeStroke.pull(distance, blocked: distance < 0 && next == nil)
+        if amount <= 0 {
             if turning {
                 angle = 0
                 turning = false
@@ -397,9 +397,9 @@ struct PlayerView: View {
                         progress: next.episode.fraction, fill: model.coverFill(next.show))
                     trial = (loaded, DoorCycle(change: .swap, outgoing: tape, style: transition, direction: -1))
                 }
-                pulled = amount * transition.lead
+                pulled = -amount * transition.lead
             }
-            guard amount >= 1, let next else { return }
+            guard amount <= -1, let next else { return }
             giveWay()
             head = reduced ? 0 : transition.lead
             load(next, toward: -1)
@@ -409,7 +409,7 @@ struct PlayerView: View {
                 turning = true
                 angle = 52 * amount
             }
-            guard amount <= -1 else { return }
+            guard amount >= 1 else { return }
             giveWay()
             show(notes: true)
         }
@@ -436,15 +436,15 @@ struct PlayerView: View {
     private func turnBack(_ distance: CGFloat) {
         guard notes, !turnedOver else { return }
         let amount = TapeStroke.pull(distance)
-        if !reduced { angle = -180 + 52 * amount }
+        if !reduced { angle = 180 + 52 * amount }
         guard abs(amount) >= 1 else { return }
         turnedOver = true
         giveWay()
-        show(notes: false, onward: amount < 0)
+        show(notes: false, onward: amount > 0)
     }
 
     private func endTurnBack() {
-        if notes && !turnedOver && angle != -180 { turn(to: -180) }
+        if notes && !turnedOver && angle != 180 { turn(to: 180) }
         turnedOver = false
     }
 

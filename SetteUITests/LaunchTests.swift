@@ -115,7 +115,7 @@ import XCTest
         // A slip of the thumb can be undone.
         button("player.back").tap()
         XCTAssertEqual(tape.value as? String, initialTime)
-        tape.swipeRight()
+        tape.swipeLeft()
         XCTAssertTrue(
             tape.wait(for: \.label, toEqual: "Common Ground, What happens after the tide goes out?", timeout: 4))
         XCTAssertEqual(button("transport.play").label, "Play")
@@ -191,7 +191,7 @@ import XCTest
         XCTAssertNotEqual(time.label, a)
         button("transport.Back 15 seconds").tap()
         let paused = time.label
-        button("player.tape").swipeLeft()
+        button("player.tape").swipeRight()
         let notes = app.scrollViews["player.notes.scroll"]
         XCTAssertTrue(notes.waitForExistence(timeout: 5))
         notes.swipeUp()
@@ -267,7 +267,7 @@ import XCTest
         let tape = button("player.tape")
         let first = tape.label
         XCTAssertTrue(first.contains("The disappearing dunes"))
-        tape.swipeRight()
+        tape.swipeLeft()
         XCTAssertTrue(tape.wait(for: \.label, toEqual: "Sounding Lines, A night aboard the last lightship", timeout: 4))
         button("transport.Eject to Feed").tap()
         // UIKit exposes the tab bar before the player has finished sliding off it.
