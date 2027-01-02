@@ -511,7 +511,7 @@ struct CaseReturn: View {
             let mini =
                 targets.mini.map { geo[$0] }
                 ?? CGRect(
-                    x: 14, y: geo.size.height - 110, width: 104, height: 34)
+                    x: 16, y: geo.size.height - 120, width: 92, height: 59)
             // Everything above the bar, on a page that doesn’t say where its list begins.
             let open = CGRect(x: 0, y: 50, width: geo.size.width, height: max(0, mini.midY - RecorderBar.height / 2 - 50))
             // A row under another page can’t take a case back.
@@ -524,6 +524,7 @@ struct CaseReturn: View {
                     frame: destination.offsetBy(dx: origin.x, dy: origin.y), start: start,
                     printed: destination != mini)
             )
+            .onChange(of: destination == mini, initial: true) { _, low in model.stowing = low }
         }
         .onAppear { model.returnHead = 0 }
         .task {
@@ -533,6 +534,7 @@ struct CaseReturn: View {
                     for: .seconds(max(0, CaseTransfer.returnDuration - Date.now.timeIntervalSince(start))))
             } catch { return }
             model.returning = nil
+            model.stowing = false
         }
     }
 }

@@ -345,6 +345,8 @@ final class Session {
     }
 
     var returning: LoadedTape?
+    /// It’s on its way to the window in the bar.
+    var stowing = false
     /// The door was open already, with the tape popped up. The way back starts from there.
     @ObservationIgnored var returnHead = 0.0
 

@@ -119,19 +119,19 @@ struct RecorderBar: View {
                     model.playerVisible = true
                 } label: {
                     HStack(spacing: 11) {
-                        ReelSlot(
-                            progress: episode.fraction, playing: deck.playing && !deck.waiting && !model.lift.resting,
-                            speed: deck.speed, duration: episode.duration
-                        )
-                        .anchorPreference(key: CaseTargets.self, value: .bounds) { bounds in
-                            model.returning == nil ? .init() : .init(mini: bounds)
+                        TapeWindow(show: show, episode: episode)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(show.title).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                                .foregroundStyle(TapeStyle.matte(show.tint).blended(with: .white, amount: 0.62))
+                                .padding(.leading, 2)
+                            GeometryReader { geo in
+                                let scale = min(geo.size.width / 440, geo.size.height / 92)
+                                MaskingStrip(title: episode.displayTitle, hand: TapeStyle.hand(show), scale: scale)
+                                    .rotationEffect(.degrees(-1))
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                            }
                         }
-                        GeometryReader { geo in
-                            let scale = min(geo.size.width / 440, 0.47)
-                            MaskingStrip(title: episode.displayTitle, hand: TapeStyle.hand(show), scale: scale)
-                                .rotationEffect(.degrees(-1.1))
-                                .frame(width: geo.size.width, height: geo.size.height)
-                        }
+                        .padding(.vertical, 6)
                     }
                     .frame(maxHeight: .infinity).contentShape(Rectangle())
                 }
@@ -157,7 +157,7 @@ struct RecorderBar: View {
                 .accessibilityLabel(deck.playing ? "Pause" : "Play")
                 .accessibilityIdentifier("mini.toggle")
             }
-            .padding(.leading, 14).padding(.trailing, 13).padding(.top, 6.5)
+            .padding(.leading, 12).padding(.trailing, 12).padding(.top, 6.5)
             .frame(height: Self.height)
             .background(alignment: .top) {
                 // As tall as the whole recorder, so its light falls the same way when it comes up.
@@ -187,28 +187,50 @@ struct RecorderBar: View {
     }
 }
 
-/// The window over the reels, cut into the front of the recorder.
-private struct ReelSlot: View {
-    let progress: Double
-    let playing: Bool
-    let speed: Double
-    let duration: Double
-    static let width: CGFloat = 104
+/// The tape that’s in the deck, seen through a window at the front of the recorder. Its label says what’s on.
+private struct TapeWindow: View {
+    @Environment(Session.self) private var model
+    let show: Podcast
+    let episode: Episode
+    static let size = CGSize(width: 99, height: 60)
+    static let tape: CGFloat = 86
 
     var body: some View {
-        let scale = Self.width / 506
-        ReelsWindow(
-            scale: scale, progress: min(1, max(0, progress)), playing: playing, speed: speed,
-            duration: duration > 0 ? duration : 1800
-        )
-        .padding(2.9)
-        .background {
-            Capsule().fill(Color(hex: "#100D14"))
-                .overlay { Capsule().strokeBorder(Color.cream.opacity(0.62), lineWidth: 0.9) }
-                .overlay { Capsule().inset(by: 0.9).strokeBorder(.black.opacity(0.8), lineWidth: 1.2) }
-        }
-        .frame(width: Self.width, height: 163 * scale)
-        .accessibilityHidden(true)
+        let frame = RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+        SmallTape(show: show, episode: episode, width: Self.tape)
+            .opacity(model.stowing ? 0 : 1)
+            .overlay {
+                // A case that comes back here is as large as its tape.
+                let width = Self.tape / CaseLid.tapeFraction
+                Color.clear.frame(width: width, height: width * CaseLid.aspect)
+                    .anchorPreference(key: CaseTargets.self, value: .bounds) { bounds in
+                        model.returning == nil ? .init() : .init(mini: bounds)
+                    }
+            }
+            .frame(width: Self.size.width, height: Self.size.height)
+            .background {
+                LinearGradient(
+                    colors: [Color(hex: "#050406"), Color(hex: "#1D181F")], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay {
+                // One reflection across the glass.
+                Path { path in
+                    path.move(to: CGPoint(x: 52, y: 0))
+                    path.addLine(to: CGPoint(x: 75, y: 0))
+                    path.addLine(to: CGPoint(x: 41, y: 60))
+                    path.addLine(to: CGPoint(x: 18, y: 60))
+                }
+                .fill(.white.opacity(0.07))
+            }
+            .clipShape(frame)
+            .overlay {
+                frame.strokeBorder(
+                    LinearGradient(
+                        colors: [Color(hex: "#F4F0E9"), Color(hex: "#8C867D"), Color(hex: "#D9D4CB")],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.7)
+            }
+            .background { frame.inset(by: -1.5).fill(.black.opacity(0.55)) }
+            .accessibilityHidden(true)
     }
 }
 
