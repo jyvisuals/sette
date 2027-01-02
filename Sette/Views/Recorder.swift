@@ -161,6 +161,8 @@ struct RecorderBar: View {
                 .accessibilityLabel(deck.playing ? "Pause" : "Play")
                 .accessibilityIdentifier("mini.toggle")
             }
+            // Or VoiceOver would take the whole bar for the key.
+            .accessibilityElement(children: .contain)
             .padding(.leading, 12).padding(.trailing, 12).padding(.top, 6.5)
             .frame(height: Self.height)
             .background(alignment: .top) {
