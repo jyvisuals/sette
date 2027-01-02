@@ -359,7 +359,8 @@ final class Session {
             var together = false
             for await news in EpisodeCopy.make(from: feed, id: id, stated: episode.saidLength) {
                 switch news {
-                case .address(let address): together = deck.supply(address, spare: feed, for: id)
+                case .address(let address, let partial):
+                    together = deck.supply(address, spare: feed, for: id, partial: partial)
                 case .soFar(let found):
                     if together { deck.setAds(found, for: id) }
                 case .whole(let file, let found):

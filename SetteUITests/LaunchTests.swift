@@ -128,6 +128,21 @@ import XCTest
         XCTAssertTrue(button("mini.open").exists)
     }
 
+    func testSliderWindsBothWaysWhilePaused() {
+        launch("-show-player")
+        let play = button("transport.play")
+        play.tap()
+        let time = button("player.time")
+        time.tap()
+        let slider = app.sliders["Position"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 4))
+        slider.adjust(toNormalizedSliderPosition: 0.75)
+        let later = time.label
+        slider.adjust(toNormalizedSliderPosition: 0.25)
+        XCTAssertNotEqual(time.label, later)
+        XCTAssertEqual(play.label, "Play")
+    }
+
     func testBackgroundPlayback() async throws {
         launch("-show-player")
         button("player.time").tap()

@@ -358,6 +358,74 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(insert, TapeMotion.Change.insert.duration, accuracy: 0.2)
     }
 
+    @MainActor func testSlowReelIgnoresBackupsWithDifferentAdTiming() {
+        let deck = Deck()
+        defer { deck.disconnect() }
+        let show = Podcast(id: "local", title: "Field Notes")
+        let item = Episode(id: "voice", showID: show.id, title: "Room Tone", published: 1, duration: 90)
+        let backup = FileManager.default.temporaryDirectory.appendingPathComponent("backup.mp3")
+        deck.load(item, show: show, source: nil, autoplay: false, expected: true)
+        deck.rest(on: backup, for: item.id, matches: false)
+        XCTAssertNil(deck.windingFile)
+        deck.rest(on: backup, for: item.id, matches: true)
+        XCTAssertEqual(deck.windingFile, backup)
+        deck.load(item, show: show, source: nil, autoplay: false, expected: true)
+        XCTAssertNil(deck.windingFile)
+    }
+
+    func testSlowReelOnlyReadsLocalShowAudio() throws {
+        let local = URL(fileURLWithPath: "/tmp/example.mp3")
+        let ads = [AdBreak(start: 10, end: 30)]
+        func pass(_ spot: Double, back: Bool = false) -> SlowReel.Pass? {
+            SlowReel.Pass(file: local, at: spot, backwards: back, duration: 60, skipping: ads)
+        }
+        let before = try XCTUnwrap(pass(9.5))
+        XCTAssertEqual(before.start + before.length, 10, accuracy: 0.001)
+        XCTAssertNil(pass(15))
+        XCTAssertEqual(pass(31, back: true)?.start, 30)
+        XCTAssertEqual(pass(0.2, back: true)?.start, 0)
+        XCTAssertEqual(try XCTUnwrap(pass(60)).start, 60 - SlowReel.span, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(pass(40, back: true)).start, 40 - SlowReel.span, accuracy: 0.001)
+        XCTAssertNil(
+            SlowReel.Pass(
+                file: URL(string: "https://example.com/episode.mp3"),
+                at: 5, backwards: false, duration: 60, skipping: []))
+    }
+
+    func testSlowReelReversesAudioAndFadesAtBothEnds() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let rate = SlowReel.sampleRate
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1))
+        let frames = AVAudioFrameCount(rate * 5)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+        // A pulse of test audio in the first second of the requested window.
+        for i in 0..<Int(frames) {
+            channel[i] = (rate..<(rate * 2)).contains(i) ? 0.3 * sin(Float(i) * 0.1) : 0
+        }
+        try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer)
+        for backwards in [false, true] {
+            let pass = try XCTUnwrap(
+                SlowReel.Pass(
+                    file: file, at: backwards ? 1 + SlowReel.span : 1, backwards: backwards, duration: 5, skipping: []))
+            let data = try XCTUnwrap(pass.render())
+            XCTAssertEqual(try AVAudioPlayer(data: data).duration, 1.66, accuracy: 0.04)
+            let samples = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+            XCTAssertEqual(samples.first, 0)
+            XCTAssertEqual(samples.last, 0)
+            XCTAssertLessThanOrEqual(samples.map { abs(Int($0)) }.max() ?? 0, 3000)
+            let half = samples.count / 2
+            let first = samples.prefix(half).contains { abs(Int($0)) > 100 }
+            let last = samples.suffix(half).contains { abs(Int($0)) > 100 }
+            XCTAssertEqual(first, !backwards)
+            XCTAssertEqual(last, backwards)
+        }
+        XCTAssertNil(SlowReel.clip(file: file, from: 3, length: 1, backwards: false))
+        XCTAssertNil(SlowReel.clip(file: file, from: 10, length: 1, backwards: false))
+    }
+
     func testTapeWindsAlongAndChangesAcross() {
         let down = CGSize(width: 8, height: 60)
         let across = CGSize(width: -60, height: 12)

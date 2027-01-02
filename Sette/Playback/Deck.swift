@@ -59,6 +59,8 @@ final class Deck {
     @ObservationIgnored private var interruptionPaused = false
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var held = false
+    @ObservationIgnored private var lastWind: Double?
+    @ObservationIgnored private var partial: URL?
     @ObservationIgnored private var runAfterSeek = false
     @ObservationIgnored private var lastSaved = -1.0
     @ObservationIgnored private var lastNowPlaying = -1.0
@@ -120,6 +122,8 @@ final class Deck {
         forgetAds()
         reads = []
         stated = 0
+        stopWinding()
+        partial = nil
         copy = nil
         self.spare = spare
         expecting = expected && source == nil
@@ -174,11 +178,12 @@ final class Deck {
     /// The address of an episode that was loaded without one, and another to fall back on.
     /// False when it came too late.
     @discardableResult
-    func supply(_ address: URL, spare: URL?, for id: String) -> Bool {
+    func supply(_ address: URL, spare: URL?, for id: String, partial: URL? = nil) -> Bool {
         guard expecting, currentID == id else { return false }
         expecting = false
         source = address
         self.spare = spare
+        self.partial = partial
         attach(address)
         if playing { play() }
         return true
@@ -188,6 +193,7 @@ final class Deck {
     /// A copy that doesn’t match was put together with other ads, so it’s only for when the stream lets go.
     func rest(on file: URL, for id: String, matches: Bool = true) {
         guard currentID == id, source != file else { return }
+        partial = nil
         copy = file
         copyMatches = matches
         if expecting { return }
@@ -347,6 +353,7 @@ final class Deck {
     }
 
     private func giveUp() {
+        stopWinding()
         endRescue()
         player.pause()
         playing = false
@@ -403,6 +410,7 @@ final class Deck {
         }
         activation?.cancel()
         // Play wins, even if the end of a drag got lost.
+        stopWinding()
         held = false
         runAfterSeek = false
         playing = true
@@ -420,6 +428,7 @@ final class Deck {
     }
 
     func pause() {
+        stopWinding()
         activation?.cancel()
         endRescue()
         markSpot()
@@ -450,8 +459,32 @@ final class Deck {
         player.pause()
     }
 
+    /// A backup with different ads has a different timeline. It can only be heard
+    /// once the player itself has switched to that file.
+    var windingFile: URL? {
+        if let source, source.isFileURL { return source }
+        if let copy, copyMatches { return copy }
+        return partial
+    }
+
+    func wind(to spot: Double) {
+        guard held, duration > 0, spot.isFinite else { return }
+        let delta = spot - (lastWind ?? position)
+        guard abs(delta) >= duration * 0.0001 else { return }
+        lastWind = spot
+        let pass = SlowReel.Pass(file: windingFile, at: spot, backwards: delta < 0, duration: duration, skipping: ads)
+        DeckSounds.shared.wind(pass, movement: abs(delta) / duration)
+    }
+
+    private func stopWinding() {
+        guard lastWind != nil else { return }
+        lastWind = nil
+        DeckSounds.shared.wind(nil)
+    }
+
     func letGo() {
         guard held else { return }
+        stopWinding()
         held = false
         // Start from the new spot, never with a scrap of the old one.
         resume()
@@ -755,11 +788,13 @@ final class Deck {
     }
 
     private func fail() {
+        stopWinding()
         // An address can run out during a long pause. See what else there is before giving up.
         if useCopy(whatever: true) { return }
         if let spare {
             self.spare = nil
             if let source { EpisodeCopy.discard(source) }
+            partial = nil
             source = spare
             if adsLength == nil { forgetAds() }
             attach(spare)
@@ -785,6 +820,7 @@ final class Deck {
 
     private func finish() {
         guard var item = episode, !item.completed else { return }
+        stopWinding()
         let wasPlaying = playing
         item.completed = true
         item.played = Date.now.timeIntervalSince1970
