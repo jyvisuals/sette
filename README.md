@@ -39,7 +39,7 @@ Drag the reels or the time slider to hear **Slow Reel**, a sweep of the episode 
 
 Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
 
-Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. Tap the play icon on a cover to listen while leaving the recommendation in place. The plus puts one episode last in Next without following the show. A swipe left skips it. When a try-out ends, the tape comes up with its tab glowing. Snap the tab off to keep the show. If you don’t, the Feed asks once. **Remix** makes a new mix, and every pick says why it’s there.
+Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. Tap the play icon on a cover to listen while leaving the recommendation in place. The plus puts one episode last in Next without following the show. A swipe left skips it. **Open show** brings up all of a show’s episodes, also when you don’t follow it. It leaves nothing behind unless you play one, put one in Next, or follow the show. When a try-out ends, the tape comes up with its tab glowing. Snap the tab off to keep the show. If you don’t, the Feed asks once. **Remix** makes a new mix, and every pick says why it’s there.
 
 Downloads finish with the phone locked. The first five episodes in Next save themselves over Wi-Fi and make room again once you’ve heard them, unless you turn off **Save what’s in Next** in Downloads. **On this phone** in Filter shows what plays without a connection.
 
