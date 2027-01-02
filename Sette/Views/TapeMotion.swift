@@ -77,6 +77,27 @@ struct TapeHinge {
 
     enum Plane { case window, face, spine }
 
+    /// The little tab on the edge, in the edge’s own 800 × 82 space.
+    static let recordTab = CGRect(x: 39, y: 11, width: 75, height: 58)
+
+    /// Where that tab shows, on an upright deck of this size with its door open.
+    static func tab(on deck: CGSize) -> CGRect {
+        let hinge = TapeHinge(
+            size: CGSize(width: deck.height, height: deck.width),
+            motion: .frame(.swap, at: TapeTransition.classic.lead))
+        let tab = recordTab
+        let corners = [(tab.minX, tab.minY), (tab.maxX, tab.minY), (tab.minX, tab.maxY), (tab.maxX, tab.maxY)].map {
+            CGPoint(x: $0.0 / 800 * hinge.cassetteWidth, y: $0.1 / 82 * hinge.spineDepth)
+                .applying(hinge.projection(.spine))
+        }
+        // The deck is drawn lying down and stands on its end.
+        let x = corners.map { deck.width - $0.y }
+        let y = corners.map(\.x)
+        return CGRect(
+            x: x.min() ?? 0, y: y.min() ?? 0, width: (x.max() ?? 0) - (x.min() ?? 0),
+            height: (y.max() ?? 0) - (y.min() ?? 0))
+    }
+
     struct Pickup {
         let scene: CaseTransfer
         let pose: CasePlacement

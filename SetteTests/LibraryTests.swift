@@ -177,6 +177,52 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(restored.shows.isEmpty)
     }
 
+    func testATriedShowGoesOnTrialAndStays() async throws {
+        let lib = Library(at: root)
+        let now = Date.now.timeIntervalSince1970
+        var show = Podcast(id: "field", title: "Fieldwork", subscribed: false, lastPublished: now - 3 * .day)
+        let item = Episode(
+            id: "owl", showID: show.id, title: "A call", published: now - 40 * .day, duration: 900, sample: true)
+        try await lib.decide(Pick(id: "one", show: show, episode: item), tryIt: true)
+        try await lib.insertShow(Podcast(id: "fav", title: "Old favorite", favorite: true))
+        try await lib.insertEpisode(Episode(id: "new", showID: "fav", title: "Today", published: now, duration: 900))
+        // A tried one leads the week, however old it is.
+        let tried = Ranking.feed(try await lib.snapshot())
+        XCTAssertEqual(tried.first?.id, .week)
+        XCTAssertEqual(tried.first?.visible.map(\.id), ["owl", "new"])
+
+        // It was heard to the end. The show joins the ones being tried, and its next one comes in.
+        for (id, age) in [("fox", 5.0), ("bat", 20)] {
+            try await lib.insertEpisode(
+                Episode(
+                    id: id, showID: show.id, title: id, published: now - age * .day, duration: 900, archived: true))
+        }
+        var heard = item
+        heard.completed = true
+        heard.position = 900
+        heard.played = now
+        try await lib.saveProgress(heard)
+        show.subscribed = true
+        show.trial = .asked
+        show.added = now
+        try await lib.configure(show)
+        try await lib.offerNewest(of: show.id)
+        try await lib.offerNewest(of: show.id)
+        let trial = try await lib.snapshot()
+        XCTAssertEqual(trial.unanswered.map(\.id), ["field"])
+        XCTAssertEqual(trial.shows["field"]?.stats.listens, 1)
+        XCTAssertEqual(trial.shows["field"]?.trying(at: now), true)
+        XCTAssertEqual(trial.episodes.values.filter { $0.showID == "field" }.map(\.id), ["fox"])
+
+        show.trial = .kept
+        try await lib.configure(show)
+        let kept = try await lib.snapshot()
+        XCTAssertTrue(kept.unanswered.isEmpty)
+        XCTAssertEqual(kept.shows["field"]?.trying(at: now), false)
+        XCTAssertEqual(kept.shows["field"]?.asleep(at: now), false)
+        XCTAssertEqual(Set(kept.subscriptions.map(\.id)), ["fav", "field"])
+    }
+
     func testDiscoveryRespectsPastShowsAndPriorSkips() {
         let old = Podcast(id: "1", title: "A View!", feed: "https://example.org/old", subscribed: false)
         let shelf = Shelf(shows: [old.id: old], dismissed: ["skip"])

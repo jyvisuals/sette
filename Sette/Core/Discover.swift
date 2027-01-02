@@ -1,7 +1,7 @@
 import Foundation
 import NaturalLanguage
 
-struct Pick: Identifiable, Sendable {
+struct Pick: Identifiable, Codable, Sendable {
     let id: String
     let show: Podcast
     let episode: Episode

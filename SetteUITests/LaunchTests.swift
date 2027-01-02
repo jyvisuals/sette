@@ -162,6 +162,29 @@ import XCTest
         XCTAssertTrue(bar.isHittable)
     }
 
+    func testSnappingTheTabKeepsAShow() {
+        launch("-show-question")
+        let tab = button("player.keep")
+        XCTAssertTrue(app.staticTexts["Keep this show?"].exists)
+        Thread.sleep(forTimeInterval: 0.8)
+        image("Keep this show")
+        tab.tap()
+        XCTAssertTrue(app.staticTexts["It’s a keeper."].waitForExistence(timeout: 3))
+        image("Keeper")
+        XCTAssertTrue(app.staticTexts["Keeping After the Storm"].waitForExistence(timeout: 3))
+        button("Undo").tap()
+        // Without an answer, the Feed asks.
+        Thread.sleep(forTimeInterval: 2.5)
+        button("transport.Eject to Feed").tap()
+        button("feed.keep").tap()
+        XCTAssertTrue(app.staticTexts["Keeping After the Storm"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["feed.keep"].exists)
+        button("Shows").tap()
+        let row = app.buttons.matching(identifier: "shows.row").matching(
+            NSPredicate(format: "label CONTAINS %@", "After the Storm"))
+        XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testPicturesOfTheRecorderOnItsWay() {
         for place in ["0.93", "0.8", "0.45", "0.1", "-0.3"] {
             launch("-recorder", place)

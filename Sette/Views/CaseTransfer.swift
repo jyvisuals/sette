@@ -497,7 +497,13 @@ struct CaseReturn: View {
     @Environment(Session.self) private var model
     let tape: LoadedTape
     let targets: CaseTargets
-    @State private var start = Date.now
+    @State private var start: Date
+
+    init(tape: LoadedTape, targets: CaseTargets, head: Double) {
+        self.tape = tape
+        self.targets = targets
+        _start = State(initialValue: Date.now.addingTimeInterval(-head))
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -515,6 +521,7 @@ struct CaseReturn: View {
                     printed: destination != mini)
             )
         }
+        .onAppear { model.returnHead = 0 }
         .task {
             do {
                 try await DeckFeel.perform(CaseTransfer.returnCues, from: start)

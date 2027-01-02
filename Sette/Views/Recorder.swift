@@ -258,13 +258,12 @@ private struct Lifted: ViewModifier, Animatable {
         // 0 behind the tabs, 1 in place.
         let rise = min(1, max(0, 1 - Double(abs(y) / travel)))
         ZStack(alignment: .top) {
-            if !resting {
-                Color.black.opacity(0.42 * rise).ignoresSafeArea()
-                if let show = model.deck.show {
-                    Drain(show: model.colored(show), fraction: model.deck.episode?.fraction ?? 0, dragging: true)
-                        .ignoresSafeArea()
-                        .opacity(TapeMotion.ramp(rise, 0.72, 1))
-                }
+            if !resting { Color.black.opacity(0.42 * rise).ignoresSafeArea() }
+            // The player brings its own, a moment after it arrives.
+            if let show = model.deck.show {
+                Drain(show: model.colored(show), fraction: model.deck.episode?.fraction ?? 0, dragging: true)
+                    .ignoresSafeArea()
+                    .opacity(TapeMotion.ramp(rise, 0.72, 1))
             }
             content
                 .clipShape(RecorderOutline(open: resting, lifted: y < 0))

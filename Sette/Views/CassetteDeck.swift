@@ -53,6 +53,8 @@ struct CassetteDeck: View, Animatable {
     /// A change that a finger is trying out, and how far into it the finger is.
     var trial: (next: LoadedTape, cycle: DoorCycle)?
     var pulled = 0.0
+    /// The tab at the top of its edge has been snapped off.
+    var snapped = false
 
     nonisolated var animatableData: Double {
         get { pulled }
@@ -107,7 +109,7 @@ struct CassetteDeck: View, Animatable {
             .projectionEffect(hinge.projection(.face, pickup: pickup))
 
             if motion.open > 0 {
-                TapeEdge(shell: shell)
+                TapeEdge(shell: shell, snapped: snapped || item.show.trial == .kept)
                     .frame(width: hinge.cassetteWidth, height: hinge.spineDepth)
                     .opacity(
                         min(1, motion.open * 3) * (pickup.map { $0.scene.spine } ?? 1)

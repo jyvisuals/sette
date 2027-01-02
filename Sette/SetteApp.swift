@@ -109,7 +109,7 @@ struct RootView: View {
         .accessibilityHidden(model.returning != nil || model.playerVisible)
         .overlayPreferenceValue(CaseTargets.self) { targets in
             if let tape = model.returning {
-                CaseReturn(tape: tape, targets: targets)
+                CaseReturn(tape: tape, targets: targets, head: model.returnHead)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -131,13 +131,17 @@ struct RootView: View {
         }
         .onChange(of: model.playerVisible, initial: true) { _, open in
             if open {
+                model.askAgain()
                 model.lift.rise(atOnce: reduce || model.pickup != nil)
                 UIAccessibility.post(notification: .screenChanged, argument: nil)
-            } else if reduce || model.returning != nil {
-                // The case carries the tape back to the list, over a copy of the recorder.
-                model.lift.remove()
             } else {
-                model.lift.leave()
+                model.dropQuestion()
+                if reduce || model.returning != nil {
+                    // The case carries the tape back to the list, over a copy of the recorder.
+                    model.lift.remove()
+                } else {
+                    model.lift.leave()
+                }
             }
         }
         .onChange(of: model.lift.present) { _, present in

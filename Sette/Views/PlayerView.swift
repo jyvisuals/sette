@@ -32,6 +32,9 @@ struct PlayerView: View {
     /// A finger on the recorder itself, and whether it set off up or down.
     @GestureState private var moving = false
     @State private var upright: Bool?
+    /// A tape from Discover ended and popped up. Snapping off its tab keeps the show.
+    @State private var asking: Podcast?
+    @State private var snapped: Date?
 
     private var deck: Deck { model.deck }
     private var elapsed: Double { preview ?? deck.position }
@@ -57,7 +60,7 @@ struct PlayerView: View {
         } else if let episode = deck.episode, let show = deck.show.map(model.colored) {
             let tape = LoadedTape(
                 episode: episode, show: show, image: artwork(show), progress: progress, fill: model.coverFill(show))
-            player(tape)
+            asks(player(tape), episode: episode, show: show)
                 .sheet(isPresented: $settings) {
                     PlaybackSettings().presentationDetents([.height(630), .large])
                         .presentationDragIndicator(.hidden)
@@ -186,7 +189,9 @@ struct PlayerView: View {
         HStack(spacing: 0) {
             SpeakerGrille().frame(maxWidth: 196).frame(height: 44)
                 .overlay {
-                    if let preview {
+                    if asking != nil {
+                        window { Text(snapped == nil ? "Keep this show?" : "It’s a keeper.") }.transition(.opacity)
+                    } else if let preview {
                         readout(preview)
                     } else if let spot = deck.leftAt {
                         wayBack(to: spot).transition(.opacity)
@@ -315,14 +320,15 @@ struct PlayerView: View {
         let running = landing == nil && deck.playing && !deck.waiting && preview == nil
         let wheels = TapeStroke.wheels(in: CGSize(width: width, height: height))
         return CassetteDeck(
-            tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup, trial: trial, pulled: pulled
+            tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup, trial: trial, pulled: pulled,
+            snapped: snapped != nil
         )
             .frame(width: height, height: width)
             .rotationEffect(.degrees(90))
             .frame(width: width, height: height)
             .contentShape(Rectangle())
             .onTapGesture {
-                if cycle == nil && stroke == nil && !turning { tapPlay() }
+                if cycle == nil && stroke == nil && !turning && asking == nil { tapPlay() }
             }
             .gesture(tapeGesture(tape, height: height, winds: false))
             .overlay(alignment: .topLeading) {
@@ -332,7 +338,14 @@ struct PlayerView: View {
                     .offset(x: wheels.minX, y: wheels.minY)
                     .gesture(tapeGesture(tape, height: height, winds: true))
             }
-            .accessibilityElement(children: .ignore)
+            .overlay(alignment: .topLeading) {
+                if let asking {
+                    KeepTab(
+                        spot: TapeHinge.tab(on: CGSize(width: width, height: height)), floor: height + 26,
+                        shell: TapeStyle.shell(tape.show), show: asking.title, snapped: snapped, keep: snapTab)
+                }
+            }
+            .accessibilityElement(children: asking == nil ? .ignore : .contain)
             .accessibilityLabel("\(tape.show.title), \(tape.episode.displayTitle)")
             .accessibilityValue(timeLabel)
             .accessibilityHint(deck.playing ? "Pause" : "Play")
@@ -408,6 +421,81 @@ struct PlayerView: View {
             turning = false
             angle = 0
         }
+    }
+
+    // MARK: Keeping a show
+
+    private func asks(_ player: some View, episode: Episode, show: Podcast) -> some View {
+        player
+            .task(id: model.question) {
+                guard let question = model.question, question.show.id == show.id else { return }
+                await ask(question)
+            }
+            .task(id: snapped) {
+                if snapped != nil { await finishKeeping() }
+            }
+            .onChange(of: episode.completed) { _, done in
+                // It plays again, or was wound back. The Feed can ask instead.
+                if !done && asking != nil { stopAsking() }
+            }
+    }
+
+    /// The door opens and the tape pops up, with the tab on its edge aglow.
+    private func ask(_ question: Session.Question) async {
+        do {
+            // Let the end of the tape sound first, and a player that is on its way up arrive.
+            try await Task.sleep(for: .seconds(0.55))
+            if notes {
+                show(notes: false)
+                try await Task.sleep(for: .seconds(0.8))
+            }
+            guard cycle == nil, stroke == nil, !turning, deck.episode?.completed == true else { return }
+            trial = nil
+            scrubber = false
+            DeckSounds.shared.play(.slide)
+            if DeckFeel.enabled { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
+            withAnimation(reduced ? nil : .linear(duration: 0.34)) { pulled = TapeTransition.classic.lead }
+            withAnimation(reduced ? nil : .easeOut(duration: 0.25)) { asking = question.show }
+            UIAccessibility.post(notification: .announcement, argument: "Keep \(question.show.title)?")
+            if question.kept {
+                try await Task.sleep(for: .seconds(1))
+                snapTab()
+            }
+        } catch {}
+    }
+
+    private func snapTab() {
+        guard let asking, snapped == nil else { return }
+        DeckSounds.shared.play(.toggle)
+        if DeckFeel.enabled { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1) }
+        snapped = .now
+        if model.question?.kept != true { model.answer(asking, keep: true) }
+        UIAccessibility.post(notification: .announcement, argument: "It’s a keeper.")
+    }
+
+    /// The tab falls, the tape drops back in and the door shuts.
+    private func finishKeeping() async {
+        do {
+            try await Task.sleep(for: .seconds(KeepTab.landing))
+            DeckSounds.shared.play(.wheel)
+            try await Task.sleep(for: .seconds(1.25 - KeepTab.landing))
+            DeckSounds.shared.play(.insert, from: 0.62)
+            withAnimation(reduced ? nil : .linear(duration: 0.4)) { pulled = 0 }
+            try await Task.sleep(for: .seconds(1.1))
+        } catch { return }
+        withAnimation(reduced ? nil : .easeOut(duration: 0.25)) { asking = nil }
+        snapped = nil
+        model.dropQuestion()
+    }
+
+    private func stopAsking() {
+        guard asking != nil else { return }
+        withAnimation(reduced ? nil : .linear(duration: 0.3)) {
+            pulled = 0
+            asking = nil
+        }
+        snapped = nil
+        model.dropQuestion()
     }
 
     // MARK: Across the tape
@@ -498,6 +586,8 @@ struct PlayerView: View {
         guard loadedID != id else { return }
         // The finger that pulled the last tape out can still be down. It has done its part.
         let pulling = stroke?.spent == true ? stroke : nil
+        asking = nil
+        snapped = nil
         clearStroke()
         stroke = pulling
         putTapeBack()
@@ -577,7 +667,12 @@ struct PlayerView: View {
 
     private func eject(_ tape: LoadedTape) {
         if cycle?.change == .eject { return }
-        DeckSounds.shared.play(.eject)
+        if let asking, snapped == nil {
+            // Taking the tape out without snapping the tab is a no.
+            model.answer(asking, keep: false)
+            model.returnHead = 0.225
+        }
+        DeckSounds.shared.play(.eject, from: model.returnHead)
         let useCase = UserDefaults.standard.object(forKey: CaseTransfer.setting) as? Bool ?? true
         if reduced || useCase {
             // Hand off to a non-interactive copy of the same deck over the live
@@ -588,7 +683,8 @@ struct PlayerView: View {
         } else {
             putTapeBack()
             scrubber = false
-            cycle = DoorCycle(change: .eject, outgoing: nil)
+            cycle = DoorCycle(change: .eject, outgoing: nil, head: model.returnHead > 0 ? 0.4 : 0)
+            model.returnHead = 0
         }
     }
 
@@ -606,21 +702,21 @@ struct PlayerView: View {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
-                guard cycle == nil, !notes, stroke != nil || !turning else { return }
+                guard cycle == nil, !notes, stroke != nil || !turning, snapped == nil else { return }
                 let now = value.time.timeIntervalSinceReferenceDate
                 var motion = stroke ?? TapeStroke(delta: value.translation, start: now, position: deck.position)
                 if stroke == nil { motion.winds = winds }
                 stroke = motion
                 guard !motion.spent else { return }
                 if motion.axis == .change {
-                    pull(value.translation.width, from: tape)
+                    if asking == nil { pull(value.translation.width, from: tape) }
                     return
                 }
                 guard motion.winds else {
                     model.lift.follow(value.translation.height)
                     return
                 }
-                guard deck.duration > 0, now - motion.start > 0.10 else { return }
+                guard deck.duration > 0, asking == nil, now - motion.start > 0.10 else { return }
                 deck.hold()
                 preview = motion.seek(
                     distance: value.translation.height, span: height, duration: deck.duration, end: now)
@@ -629,9 +725,10 @@ struct PlayerView: View {
             }
             .onEnded { value in
                 defer { clearStroke() }
-                guard let stroke, !stroke.spent, cycle == nil else { return }
+                guard let stroke, !stroke.spent, cycle == nil, asking == nil || stroke.axis == .seek && !stroke.winds
+                else { return }
                 let move = value.translation
-                if TapeStroke.isTap(move, lasting: value.time.timeIntervalSinceReferenceDate - stroke.start) {
+                if asking == nil, TapeStroke.isTap(move, lasting: value.time.timeIntervalSinceReferenceDate - stroke.start) {
                     tapPlay()
                 } else if stroke.axis == .seek, stroke.winds, abs(move.height) > 12, deck.duration > 0 {
                     if value.time.timeIntervalSinceReferenceDate - stroke.start < TapeStroke.flick {
@@ -675,6 +772,79 @@ struct PlayerView: View {
             }
         }
         .padding(.horizontal, 28).padding(.top, 12)
+    }
+}
+
+/// The glowing tab on the edge of a tape that popped up. It snaps off, tumbles past the tape, bounces once on
+/// the keys and is gone.
+private struct KeepTab: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    let spot: CGRect
+    /// The top of the keys.
+    let floor: CGFloat
+    let shell: TapeStyle.Shell
+    let show: String
+    let snapped: Date?
+    let keep: () -> Void
+
+    /// When it hits the keys.
+    static let landing = 0.66
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let snapped {
+                if !reduced {
+                    TimelineView(.animation) { frame in
+                        let fall = Self.fall(at: frame.date.timeIntervalSince(snapped), drop: floor - spot.midY)
+                        SnappedTab(shell: shell)
+                            .frame(width: spot.width * 0.74, height: spot.height * 0.86)
+                            .rotation3DEffect(.degrees(fall.turn * 1.7), axis: (x: 1, y: 0.3, z: 0))
+                            .rotationEffect(.degrees(fall.turn))
+                            .shadow(color: .black.opacity(0.5), radius: 4, y: 4)
+                            .position(x: spot.midX + fall.x, y: spot.midY + fall.y)
+                            .opacity(fall.opacity)
+                    }
+                    .allowsHitTesting(false)
+                }
+            } else {
+                Button(action: keep) {
+                    RoundedRectangle(cornerRadius: 6).inset(by: -4)
+                        .stroke(Color.tapeYellow, lineWidth: 2.5)
+                        .shadow(color: .tapeYellow, radius: 7)
+                        .background {
+                            RoundedRectangle(cornerRadius: 6).inset(by: -4).fill(Color.tapeYellow.opacity(0.14))
+                        }
+                        .phaseAnimator(reduced ? [1.0] : [0.55, 1.0]) { glow, level in
+                            glow.opacity(level)
+                        } animation: { _ in
+                            .easeInOut(duration: 0.75)
+                        }
+                        .frame(width: spot.width, height: spot.height)
+                        .padding(12).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(x: spot.midX, y: spot.midY)
+                .accessibilityLabel("Keep \(show)")
+                .accessibilityHint("Snaps the tab off the tape. Eject lets the show go.")
+                .accessibilityIdentifier("player.keep")
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// A small hop off the edge, then down. What’s left after the bounce carries it off the keys.
+    static func fall(at time: Double, drop: CGFloat) -> (x: CGFloat, y: CGFloat, turn: Double, opacity: Double) {
+        let hop = -150.0
+        let gravity = 2 * (Double(drop) - hop * landing) / (landing * landing)
+        let x = 30 * min(time, landing) / landing + 26 * max(0, time - landing)
+        if time < landing {
+            return (x, hop * time + gravity * time * time / 2, 420 * time, 1)
+        }
+        let since = time - landing
+        let up = -0.24 * (hop + gravity * landing)
+        let y = Double(drop) + up * since + gravity * since * since / 2
+        return (x, y, 420 * landing + 260 * since, max(0, 1 - max(0, since - 0.3) / 0.16))
     }
 }
 

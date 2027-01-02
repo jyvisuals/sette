@@ -27,7 +27,7 @@ actor Library {
 
     private static let showColumns = """
         id, title, author, category, color, background, feed, artwork, subscribed, added,
-        favorite, deep, rank, speed, intro, latest, coverColor
+        favorite, deep, rank, speed, intro, latest, coverColor, trial
         """
     static let episodeColumns = """
         id, show, title, published, duration, position, played, completed, archived, removed, sample,
@@ -40,7 +40,7 @@ actor Library {
             color: row.string(4), background: row.string(5), coverColor: row.string(16), feed: row.string(6), artwork: row.string(7),
             subscribed: row.bool(8), added: row.double(9), favorite: row.bool(10), deep: row.bool(11),
             rank: row.isNull(12) ? nil : row.int(12), speed: row.double(13), intro: row.int(14),
-            lastPublished: row.double(15))
+            lastPublished: row.double(15), trial: Trial(rawValue: row.int(17)) ?? .none)
     }
 
     static func readEpisode(_ row: Database.Row) -> Episode {
@@ -193,12 +193,26 @@ actor Library {
     func configure(_ show: Podcast) throws {
         try connection().execute(
             """
-            UPDATE shows SET subscribed=?, favorite=?, deep=?, speed=?, intro=? WHERE id=?
+            UPDATE shows SET subscribed=?, favorite=?, deep=?, speed=?, intro=?, added=?, trial=? WHERE id=?
             """,
             [
                 .flag(show.subscribed), .flag(show.favorite), .flag(show.deep), .real(show.speed), .int(show.intro),
-                .text(show.id),
+                .real(show.added), .int(show.trial.rawValue), .text(show.id),
             ])
+    }
+
+    /// A show on trial gets its newest unheard episode into the Feed, so there’s a second tape to try.
+    func offerNewest(of show: String) throws {
+        let db = try connection()
+        let waiting = try db.count(
+            "SELECT count(*) FROM episodes WHERE show=? AND archived=0 AND completed=0 AND removed=0", [.text(show)])
+        guard waiting == 0 else { return }
+        try db.execute(
+            """
+            UPDATE episodes SET archived=0 WHERE id=(
+              SELECT id FROM episodes WHERE show=? AND completed=0 AND removed=0 AND played=0
+                AND (duration=0 OR duration>=300) ORDER BY published DESC, id LIMIT 1)
+            """, [.text(show)])
     }
 
     func setAllSpeeds(_ value: Double) throws {
