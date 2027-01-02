@@ -166,6 +166,10 @@ final class RankingTests: XCTestCase {
         let alsoA = Episode(id: "a2", showID: "a", title: "A", published: now, duration: 1810)
         let shelf = makeShelf([a, b, c, alsoA], shows: [show("a"), show("b"), show("c")])
         XCTAssertEqual(ListeningFilter("30 minutes").results(shelf, now: now).map(\.id), ["a", "b"])
+        // Only what’s on the phone.
+        let plane = ListeningFilter("30 minutes, for the plane")
+        XCTAssertEqual(plane.minutes, 30)
+        XCTAssertEqual(plane.results(shelf, now: now, isHere: { $0.id == "b" }).map(\.id), ["b"])
     }
 
     func testSwipeDirectionYieldsVerticalAndAmbiguousDrags() {
