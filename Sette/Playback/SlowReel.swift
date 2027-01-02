@@ -129,8 +129,8 @@ enum SlowReel {
             pass[i] *= Float(ease(Double(i) / (0.062 * Double(sampleRate))))
             pass[count - 1 - i] *= Float(ease(Double(i) / (0.105 * Double(sampleRate))))
         }
-        // Match the quiet preview (-39.5 dBFS RMS, -20.8 dBFS peak). Don't lift room tone.
-        let gain = min(1.5, 0.01059 / vDSP.rootMeanSquare(pass), 0.0912 / vDSP.maximumMagnitude(pass))
+        // A little under the voices of a show (-27.5 dBFS RMS, -8.8 dBFS peak). Don't lift room tone.
+        let gain = min(2, 0.0422 / vDSP.rootMeanSquare(pass), 0.363 / vDSP.maximumMagnitude(pass))
         return vDSP.multiply(gain, pass)
     }
 

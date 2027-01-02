@@ -64,7 +64,7 @@ final class DeckSounds: @unchecked Sendable {
         queue.async { [self] in
             guard let pass else { return silence() }
             let speed = movement / max(1.0 / 120, now - lastMove)
-            level = Float(0.52 + 0.48 * min(1, speed / 0.28))
+            level = Float(0.7 + 0.3 * min(1, speed / 0.28))
             lastMove = now
             // A stationary finger can remain on the screen indefinitely.
             queue.asyncAfter(deadline: .now() + 0.11) { [self] in

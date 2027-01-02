@@ -338,15 +338,16 @@ import XCTest
         button("transport.Eject").tap()
         XCTAssertTrue(button("Episodes").isSelected)
         XCTAssertEqual(button("play.case").label, title)
-        XCTAssertEqual(button("mini.toggle").label, "Pause")
+        // A tape that comes out stops.
+        XCTAssertEqual(button("mini.toggle").label, "Play")
         image("Returned case")
         let key = button("mini.toggle")
         print("small tape key", key.frame, key.isHittable, button("mini.open").frame)
         key.tap()
         image("After the key")
-        XCTAssertTrue(key.wait(for: \.label, toEqual: "Play", timeout: 4))
-        key.tap()
         XCTAssertTrue(key.wait(for: \.label, toEqual: "Pause", timeout: 4))
+        key.tap()
+        XCTAssertTrue(key.wait(for: \.label, toEqual: "Play", timeout: 4))
     }
 
     func testDiscoverPlaybackReturnsToTheSameRecommendation() {
@@ -385,7 +386,7 @@ import XCTest
         button("transport.Eject").tap()
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
         XCTAssertTrue(button("tab.Filter").isSelected)
-        XCTAssertEqual(button("mini.toggle").label, "Pause")
+        XCTAssertEqual(button("mini.toggle").label, "Play")
         button("tab.Discover").tap()
         let trial = button("Try it")
         image("Discover")
@@ -399,6 +400,6 @@ import XCTest
         button("transport.Eject").tap()
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
         XCTAssertTrue(button("tab.Discover").isSelected)
-        XCTAssertEqual(button("mini.toggle").label, "Pause")
+        XCTAssertEqual(button("mini.toggle").label, "Play")
     }
 }

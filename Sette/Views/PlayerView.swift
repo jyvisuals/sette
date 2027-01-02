@@ -672,6 +672,8 @@ struct PlayerView: View {
 
     private func eject(_ tape: LoadedTape) {
         if cycle?.change == .eject { return }
+        // A tape that comes out stops. A swipe up or down leaves it playing.
+        if deck.playing { deck.pause() }
         if let asking, snapped == nil {
             // Taking the tape out without snapping the tab is a no.
             model.answer(asking, keep: false)

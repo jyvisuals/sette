@@ -415,7 +415,10 @@ final class PlaybackTests: XCTestCase {
             let samples = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
             XCTAssertEqual(samples.first, 0)
             XCTAssertEqual(samples.last, 0)
-            XCTAssertLessThanOrEqual(samples.map { abs(Int($0)) }.max() ?? 0, 3000)
+            // Easy to hear, and still under a voice.
+            let peak = samples.map { abs(Int($0)) }.max() ?? 0
+            XCTAssertLessThanOrEqual(peak, 12_000)
+            XCTAssertGreaterThan(peak, 1_500)
             let half = samples.count / 2
             let first = samples.prefix(half).contains { abs(Int($0)) > 100 }
             let last = samples.suffix(half).contains { abs(Int($0)) > 100 }

@@ -23,7 +23,7 @@ The reels in each case show how far you’ve listened. Tape moves from left to r
 
 In **Shows**, tap a spine to open the show. The icon beside search switches between the cassette shelf and the listening stats list. Sette remembers your choice and uses the list at accessibility text sizes.
 
-The player is a shoebox tape recorder. The cassette stands on its end, so drag down on the reels to wind ahead or up to rewind. A quick flick on the reels skips 30 seconds ahead or 15 seconds back. A vertical swipe outside the reels puts the player away, back to what you had open. Swipe left for the next tape or right to turn it over for show notes. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject puts the player away too, and lays the tape back in its case. Playback and the queue stay as they were.
+The player is a shoebox tape recorder. The cassette stands on its end, so drag down on the reels to wind ahead or up to rewind. A quick flick on the reels skips 30 seconds ahead or 15 seconds back. A vertical swipe outside the reels puts the player away, back to what you had open. Swipe left for the next tape or right to turn it over for show notes. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject stops the tape, puts the player away and lays the tape back in its case. It picks up where it stopped when you press play again.
 
 In **Playback**, **Tape motion** changes how the next cassette arrives. Choose **Twin decks** for a pan in the direction of your swipe, **Tape drawer** for a sliding tray, **Flip changer** for a half turn, or **Original** for the hinged door. **Open case** controls both loading and ejecting. Eject returns the cassette to its spot in the list you left. If the episode isn’t visible there, the tape goes to the window in the bar, without scrolling or adding a recommendation. Reduce Motion skips these transitions.
 
@@ -33,7 +33,7 @@ Sette skips ads that a podcast’s host splices into the file. It finds the join
 
 A slight pull slides the tape out of its case as you swipe. A tap of feedback marks each action threshold, the seat of the tape, and the catch closing. Turn off **Deck haptics** in Playback to silence the taps independently of the sounds.
 
-Drag the reels or the time slider to hear **Slow Reel**, a quiet sweep of the episode in the direction you’re winding. It fades when you stop moving. Only audio already on the phone is used, so sections that haven’t downloaded yet stay quiet. The skip keys keep their own clicks. Turn **Deck sounds** off in playback settings. The mechanical recordings are CC0. Their sources are in [Sources.csv](Sette/Sounds/Sources.csv).
+Drag the reels or the time slider to hear **Slow Reel**, a sweep of the episode in the direction you’re winding. It fades when you stop moving. Only audio already on the phone is used, so sections that haven’t downloaded yet stay quiet. The skip keys keep their own clicks. Turn **Deck sounds** off in playback settings. The mechanical recordings are CC0. Their sources are in [Sources.csv](Sette/Sounds/Sources.csv).
 
 Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
 
