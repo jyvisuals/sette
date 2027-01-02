@@ -128,6 +128,49 @@ import XCTest
         XCTAssertTrue(button("mini.open").exists)
     }
 
+    func testTheRecorderComesUpFromBehindTheTabs() {
+        launch("-show-player")
+        let tape = button("player.tape")
+        func pull(_ item: XCUIElement, x: CGFloat, by distance: CGFloat) {
+            let start = item.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5))
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow,
+                thenHoldForDuration: 0.4)
+        }
+        // Let go too soon, and it falls back into place.
+        pull(tape, x: 0.93, by: 60)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue(tape.exists)
+        pull(tape, x: 0.93, by: 220)
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        image("Recorder behind the tabs")
+        let bar = button("mini.open")
+        pull(bar, x: 0.5, by: -95)
+        XCTAssertFalse(tape.waitForExistence(timeout: 1.5))
+        pull(bar, x: 0.5, by: -320)
+        XCTAssertTrue(tape.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(button("transport.play").isHittable)
+        // Up works as well as down, from the speaker too.
+        pull(button("player.time"), x: -2, by: 200)
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        bar.tap()
+        XCTAssertTrue(tape.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        pull(tape, x: 0.93, by: -220)
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        XCTAssertTrue(bar.isHittable)
+    }
+
+    func testPicturesOfTheRecorderOnItsWay() {
+        for place in ["0.93", "0.8", "0.45", "0.1", "-0.3"] {
+            launch("-recorder", place)
+            XCTAssertTrue(app.staticTexts["Keep going"].firstMatch.waitForExistence(timeout: 8))
+            Thread.sleep(forTimeInterval: 0.5)
+            image("Recorder at \(place)")
+        }
+    }
+
     func testBackgroundPlayback() async throws {
         launch("-show-player")
         button("player.time").tap()

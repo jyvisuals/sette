@@ -79,6 +79,17 @@ import SwiftUI
         go(to: place) { low ? $0.remove() : ($0.resting = true) }
     }
 
+    #if targetEnvironment(simulator)
+        /// Hold it partway, for a picture.
+        func pose(_ place: Double) {
+            move += 1
+            present = true
+            resting = false
+            self.place = place
+            pull = 0
+        }
+    #endif
+
     private func go(to target: Double, then done: @escaping @MainActor (RecorderLift) -> Void) {
         move += 1
         let current = move

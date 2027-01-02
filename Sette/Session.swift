@@ -135,6 +135,12 @@ final class Session {
                 if args.contains("-show-player"), let item = feed.first?.visible.first {
                     choose(item.episode, show: item.show, byHand: false)
                 }
+                if let place = args.dropFirst(1 + (args.firstIndex(of: "-recorder") ?? args.count)).first.flatMap(Double.init),
+                    let item = feed.first?.visible.first
+                {
+                    choose(item.episode, show: item.show, open: false, byHand: false)
+                    lift.pose(place)
+                }
                 if args.contains("-show-filter") { page = .filter }
                 if args.contains("-show-shows") { showsMode = true }
                 if args.contains("-show-discover") { page = .discover }
