@@ -24,6 +24,10 @@ struct PlayerView: View {
     /// How far a finger has pulled the tape out, as a part of the whole change.
     @State private var pulled = 0.0
     @State private var trial: (next: LoadedTape, cycle: DoorCycle)?
+    /// The tape has come off its poles, so the show waits.
+    @State private var lifted = false
+    /// Where the cogs stand while the tape turns over. Nothing turns them then, even if the show goes on.
+    @State private var stillAt: Double?
     /// What the finger did of the change that comes next.
     @State private var head = 0.0
     /// This drag has turned the tape over already.
@@ -202,7 +206,7 @@ struct PlayerView: View {
                 .animation(reduced ? nil : .easeOut(duration: 0.25), value: deck.skipped)
                 .animation(reduced ? nil : .easeOut(duration: 0.25), value: deck.leftAt)
             Spacer(minLength: 12)
-            RunningLamp(lit: deck.playing && !deck.waiting, loading: deck.waiting)
+            RunningLamp(lit: deck.playing && !deck.waiting && !lifted, loading: deck.waiting && !lifted)
             Spacer(minLength: 12)
             Button {
                 guard deck.duration > 0 else { return }
@@ -320,7 +324,7 @@ struct PlayerView: View {
 
     /// The deck is drawn lying down. Stand it on its end.
     private func surface(_ tape: LoadedTape, width: CGFloat, height: CGFloat, pickup: TapeHinge.Pickup?) -> some View {
-        let running = landing == nil && deck.playing && !deck.waiting && preview == nil
+        let running = landing == nil && deck.playing && !deck.waiting && preview == nil && !lifted
         let wheels = TapeStroke.wheels(in: CGSize(width: width, height: height))
         return CassetteDeck(
             tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup, trial: trial, pulled: pulled,
@@ -376,10 +380,10 @@ struct PlayerView: View {
     private func turned(_ tape: LoadedTape, width: CGFloat, height: CGFloat) -> some View {
         let scale = height / 900
         let length = 800 * 0.987 * scale
+        var front = tape
+        front.progress = stillAt ?? tape.progress
         return ZStack {
-            TurningTape(
-                tape: tape, playing: deck.playing && !deck.waiting && preview == nil, angle: angle, height: length
-            ) {
+            TurningTape(tape: front, playing: false, angle: angle, height: length) {
                 TapeBack(
                     episode: tape.episode, show: tape.show,
                     guest: tape.episode.guest.isEmpty ? person : tape.episode.guest,
@@ -402,6 +406,7 @@ struct PlayerView: View {
     /// `onward` keeps turning the same way instead of going back the way it came.
     private func show(notes open: Bool, onward: Bool = false) {
         guard open != notes, !open || cycle == nil else { return }
+        stillAt = progress
         notes = open
         DeckSounds.shared.play(.slide)
         if open && !turning {
@@ -511,6 +516,12 @@ struct PlayerView: View {
     private func pull(_ distance: CGFloat, from tape: LoadedTape) {
         let next = neighbor(1)
         let amount = TapeStroke.pull(distance, blocked: distance < 0 && next == nil)
+        if amount < 0 && !lifted {
+            lifted = true
+            deck.hold()
+        } else if amount > 0 && lifted {
+            seat()
+        }
         if amount <= 0 {
             if turning {
                 angle = 0
@@ -532,6 +543,7 @@ struct PlayerView: View {
         } else {
             pulled = 0
             if !reduced {
+                if !turning { stillAt = progress }
                 turning = true
                 angle = 52 * amount
             }
@@ -548,19 +560,31 @@ struct PlayerView: View {
         if DeckFeel.enabled { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.9) }
     }
 
-    /// Let go too soon, and it falls back into place without a sound.
+    /// Let go too soon, and it falls back onto its poles. They take it along again.
     private func fallBack() {
         if pulled > 0 {
             withAnimation(reduced ? nil : .spring(duration: 0.32, bounce: 0.1)) { pulled = 0 } completion: {
-                if pulled == 0 { trial = nil }
+                guard pulled == 0, stroke?.axis != .change else { return }
+                trial = nil
+                seat()
             }
+        } else {
+            seat()
         }
         if turning && !notes { turn(to: 0) }
+    }
+
+    private func seat() {
+        guard lifted else { return }
+        lifted = false
+        if deck.playing && DeckFeel.enabled { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7) }
+        deck.letGo()
     }
 
     /// On the back, a finger going either way brings the front around.
     private func turnBack(_ distance: CGFloat) {
         guard notes, !turnedOver else { return }
+        if angle == 180 { stillAt = progress }
         let amount = TapeStroke.pull(distance)
         if !reduced { angle = 180 + 52 * amount }
         guard abs(amount) >= 1 else { return }
@@ -594,6 +618,7 @@ struct PlayerView: View {
         let pulling = stroke?.spent == true ? stroke : nil
         asking = nil
         snapped = nil
+        lifted = false
         clearStroke()
         stroke = pulling
         putTapeBack()
@@ -701,7 +726,8 @@ struct PlayerView: View {
         if stroke?.axis == .seek, stroke?.winds == false, model.playerVisible { model.lift.fallBack() }
         stroke = nil
         preview = nil
-        deck.letGo()
+        // A tape on its way back to its poles isn’t there yet.
+        if !lifted { deck.letGo() }
     }
 
     /// Measured on the screen, because the recorder can move along with the finger.

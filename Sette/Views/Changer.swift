@@ -51,6 +51,7 @@ struct Changer: View {
             showName: item.show.title, shell: TapeStyle.shell(item.show), hand: TapeStyle.hand(item.show),
             fill: item.fill
         )
+        .environment(\.tapeLoose, cycle.style != .pair)
         .frame(width: length, height: breadth)
         .rotationEffect(.degrees(90))
         .frame(width: breadth, height: length)

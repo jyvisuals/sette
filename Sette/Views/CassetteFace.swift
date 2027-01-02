@@ -17,39 +17,44 @@ struct CassetteFace: View {
     var stripOpacity = 1.0
     var showsReels = true
     var miniature: UIImage?
+    @Environment(\.tapeLoose) private var loose
+    @Environment(\.tapeLean) private var lean
 
     var body: some View {
         GeometryReader { proxy in
             let scale = proxy.size.width / 800
             ZStack(alignment: .topLeading) {
-                TapeBody(shell: shell)
-                ZStack {
-                    if let image {
-                        CassettePrint(image: image, fill: fill)
-                    } else {
-                        Color.cream
-                        tint.opacity(0.12)
-                        TapeStripes().frame(height: 192 * scale).offset(y: 49 * scale)
-                        Text(verbatim: showName)
-                            .font(.system(size: 74 * scale, weight: .black, design: .serif).italic())
-                            .foregroundStyle(Color.keyInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.4)
-                            .frame(width: 622 * scale, height: 102 * scale, alignment: .leading)
-                            .overlay(alignment: .bottom) { Color.keyInk.frame(height: 2 * scale) }
-                            .offset(y: -123 * scale)
+                ZStack(alignment: .topLeading) {
+                    TapeBody(shell: shell)
+                    ZStack {
+                        if let image {
+                            CassettePrint(image: image, fill: fill)
+                        } else {
+                            Color.cream
+                            tint.opacity(0.12)
+                            TapeStripes().frame(height: 192 * scale).offset(y: 49 * scale)
+                            Text(verbatim: showName)
+                                .font(.system(size: 74 * scale, weight: .black, design: .serif).italic())
+                                .foregroundStyle(Color.keyInk)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.4)
+                                .frame(width: 622 * scale, height: 102 * scale, alignment: .leading)
+                                .overlay(alignment: .bottom) { Color.keyInk.frame(height: 2 * scale) }
+                                .offset(y: -123 * scale)
+                        }
+                        PrintTexture()
                     }
-                    PrintTexture()
+                    .frame(width: 736 * scale, height: 364 * scale)
+                    .clipShape(RoundedRectangle(cornerRadius: 18 * scale))
+                    .offset(x: 32 * scale, y: 29 * scale)
+                    Aperture()
+                    if let miniature, stripOpacity < 1 {
+                        Image(uiImage: miniature).resizable()
+                            .frame(width: 800 * scale, height: 505 * scale)
+                            .opacity(1 - stripOpacity)
+                    }
                 }
-                .frame(width: 736 * scale, height: 364 * scale)
-                .clipShape(RoundedRectangle(cornerRadius: 18 * scale))
-                .offset(x: 32 * scale, y: 29 * scale)
-                Aperture()
-                if let miniature, stripOpacity < 1 {
-                    Image(uiImage: miniature).resizable()
-                        .frame(width: 800 * scale, height: 505 * scale)
-                        .opacity(1 - stripOpacity)
-                }
+                .clipShape(TapeHoles(open: loose, lean: lean), style: FillStyle(eoFill: true))
                 if showsReels {
                     ReelsWindow(
                         scale: scale, progress: min(1, max(0, progress)), playing: playing, speed: speed,
@@ -122,10 +127,6 @@ extension GraphicsContext {
         let p = Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r))
         if let fill { self.fill(p, with: .color(Color(hex: fill))) }
         if let edge { stroke(p, with: .color(Color(hex: edge)), lineWidth: thickness) }
-    }
-
-    fileprivate func plate(_ r: CGFloat, _ fill: Paint) {
-        self.fill(Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r)), with: fill)
     }
 
     fileprivate func screws() {
@@ -273,16 +274,21 @@ struct ReelsWindow: View {
     var staticPack = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.tapeLean) private var lean
+    @Environment(\.tapeLoose) private var loose
+    @Environment(\.poleTurns) private var poles
     @State private var clock: ReelClock?
 
     /// The reels sit a little under the window.
-    private var sunk: CGSize { CGSize(width: lean.width * 5, height: lean.height * 5) }
+    private var sunk: CGSize { CGSize(width: lean.width * Hub.sunk, height: lean.height * Hub.sunk) }
 
     var body: some View {
         let spinning = playing && !reduced
         let reel = clock ?? ReelClock(fraction: progress, running: playing)
         ZStack {
             ReelPacks(progress: progress, shift: sunk)
+                .clipShape(
+                    TapeHoles(open: loose, lean: lean, across: 478, first: CGPoint(x: 67.5, y: 67.5)),
+                    style: FillStyle(eoFill: true))
             if staticPack {
                 hubs(at: progress)
             } else {
@@ -313,13 +319,18 @@ struct ReelsWindow: View {
     }
 
     private func hubs(at fraction: Double) -> some View {
-        ZStack {
-            ForEach([false, true], id: \.self) { right in
-                let turn = reduced ? 0 : angle(right: right, fraction: fraction)
-                Hub(lean: lean.turned(by: -turn))
-                    .frame(width: 120 * scale, height: 120 * scale)
-                    .rotationEffect(.radians(turn))
-                    .offset(x: ((right ? 171.5 : -171.5) + sunk.width) * scale, y: sunk.height * scale)
+        let turns = [false, true].map { reduced ? 0 : angle(right: $0, fraction: fraction) }
+        poles?.left = turns[0]
+        poles?.right = turns[1]
+        return ZStack {
+            ForEach(0..<2) { side in
+                ZStack {
+                    Hub(lean: loose ? lean.turned(by: -turns[side]) : .zero, seated: !loose, capped: false)
+                        .rotationEffect(.radians(turns[side]))
+                    if !loose { PoleCap() }
+                }
+                .frame(width: 120 * scale, height: 120 * scale)
+                .offset(x: (343 * CGFloat(side) - 171.5 + sunk.width) * scale, y: sunk.height * scale)
             }
         }
     }
@@ -374,84 +385,90 @@ struct ReelPacks: View {
     }
 }
 
-/// The cog in the middle of a reel. It’s a hole through the tape, so from an angle you see its walls, the sides
-/// of its teeth, and the spindle standing in it.
+/// The cog in the middle of a reel. It’s a hole right through the tape with teeth around it. In the deck a pole
+/// of the recorder stands in it. When the tape comes off, the cog goes along and the pole stays.
 struct Hub: View {
     /// Along the hub’s own axes, which turn with it.
     var lean = CGSize.zero
-    private static let floor: CGFloat = 20
+    /// Around a pole. Without one you look right through.
+    var seated = true
+    /// The round top of the pole catches the same light however far it has turned, so it can be drawn on its own.
+    var capped = true
+    private static let hole: CGFloat = 38.2
+    private static let depth: CGFloat = 30
     private static let tooth: CGFloat = 9
-    private static let cap: CGFloat = 5
+
+    /// What you can see through, from this angle.
+    static func opening(_ lean: CGSize, at center: CGPoint = .zero) -> Path {
+        let front = Path(ellipseIn: CGRect(x: center.x - hole, y: center.y - hole, width: 2 * hole, height: 2 * hole))
+        let x = lean.width * depth
+        let y = lean.height * depth
+        return hypot(x, y) < 0.3 ? front : front.intersection(front.offsetBy(dx: x, dy: y))
+    }
 
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 120, y: size.height / 120)
             g.translateBy(x: 60, y: 60)
-            let front = g
             let slope = hypot(lean.width, lean.height)
-            let tilted = slope > 0.01
-            func at(_ depth: CGFloat) -> GraphicsContext {
-                var layer = front
-                layer.translateBy(x: lean.width * depth, y: lean.height * depth)
-                return layer
-            }
+            let tilted = !seated && slope > 0.01
+            let hole = Self.opening(.zero)
             func shade(_ light: String, _ dark: String, _ depth: Double) -> GraphicsContext.Shading {
                 .color(Color(hex: light).blended(with: Color(hex: dark), amount: depth))
             }
 
-            if tilted {
-                for step in [4.0, 3, 2, 1] { at(step * 1.7).plate(57, shade("#8C7A5E", "#3A3029", step / 4)) }
-            } else {
-                g.disc(59, "#120E13", "#100D13", 2)
+            if seated {
+                g.pole()
+                if capped { g.poleCap() }
             }
-            g.disc(56, "#D1BD98", "#5E5244")
-            g.disc(54, "#FFF1CF", "#FFF9EB", 1)
-            g.disc(51, "#F9EACA", "#AF9176", 1)
-            g.disc(39, "#140F16", "#594943", 2)
+            if tilted {
+                for step in [4.0, 3, 2, 1] {
+                    var side = g
+                    side.translateBy(x: lean.width * step * 1.7, y: lean.height * step * 1.7)
+                    side.ring(57, shade("#8C7A5E", "#3A3029", step / 4))
+                }
+            } else {
+                g.ring(59, .color(Color(hex: "#120E13")), "#100D13", 2)
+            }
+            g.ring(56, .color(Color(hex: "#D1BD98")), "#5E5244")
+            g.ring(54, .color(Color(hex: "#FFF1CF")), "#FFF9EB", 1)
+            g.ring(51, .color(Color(hex: "#F9EACA")), "#AF9176", 1)
 
-            let hole = CGRect(x: -38.2, y: -38.2, width: 76.4, height: 76.4)
             if tilted {
                 // The wall across from you catches the light.
+                var wall = g
+                wall.clip(to: hole)
+                wall.clip(to: Self.opening(lean), options: .inverse)
                 let side = CGPoint(x: lean.width / slope * 38, y: lean.height / slope * 38)
-                g.fill(
-                    Path(ellipseIn: hole),
+                wall.fill(
+                    hole,
                     with: .linearGradient(
                         Gradient(stops: [
                             .init(color: Color(hex: "#A08C6E"), location: 0),
                             .init(color: Color(hex: "#5A4A40"), location: 0.35),
                             .init(color: Color(hex: "#1B151B"), location: 1),
                         ]), startPoint: CGPoint(x: -side.x, y: -side.y), endPoint: side))
-            }
-            func inside(_ depth: CGFloat) -> GraphicsContext {
-                guard tilted else { return front }
-                var layer = front
-                layer.clip(to: Path(ellipseIn: hole))
-                layer.translateBy(x: lean.width * depth, y: lean.height * depth)
-                return layer
-            }
-            if tilted {
-                for depth in [5.0, 10, 15] {
-                    inside(depth).stroke(Path(ellipseIn: hole), with: .color(Color(hex: "#140E12").opacity(0.35)))
+                for depth in [8.0, 16, 24] {
+                    wall.stroke(
+                        hole.offsetBy(dx: lean.width * depth, dy: lean.height * depth),
+                        with: .color(Color(hex: "#140E12").opacity(0.35)))
                 }
-                inside(Self.floor).plate(37.5, .color(Color(hex: "#0D0A10")))
-            }
-            var deep = inside(Self.floor)
-            deep.disc(24, "#0B090E", "#393236")
-            deep.rotate(by: .degrees(30))
-            for _ in 0..<6 {
-                deep.box(-5, -35, 10, 17, 3, .color(Color(hex: "#0D0B0F")))
-                deep.box(-4, -34, 8, 6, 2, .color(Color(hex: "#292128")))
-                deep.rotate(by: .degrees(60))
-            }
-            if tilted {
+                wall.stroke(
+                    hole.offsetBy(dx: lean.width * Self.depth, dy: lean.height * Self.depth),
+                    with: .color(Color(hex: "#0A070A")), lineWidth: 2)
                 for step in [6.0, 5, 4, 3, 2, 1] {
-                    var layer = inside(Self.tooth * step / 6)
+                    var layer = g
+                    layer.clip(to: hole)
+                    layer.translateBy(
+                        x: lean.width * Self.tooth * step / 6, y: lean.height * Self.tooth * step / 6)
                     for _ in 0..<6 {
                         layer.box(-7, -46, 14, 19, 3, shade("#B7A27C", "#544639", step / 6))
                         layer.rotate(by: .degrees(60))
                     }
                 }
             }
+            g.stroke(Path(ellipseIn: CGRect(x: -39, y: -39, width: 78, height: 78)),
+                with: .color(Color(hex: "#594943")), lineWidth: 2)
             for tooth in 0..<6 {
                 g.box(-7, -46, 14, 19, 3, .color(Color(hex: "#FFF0CE")))
                 var arc = Path()
@@ -461,19 +478,106 @@ struct Hub: View {
                 g.box(-1.65, -47.65, 3.3, 3.3, 1.65, .color(Color(hex: "#907B6C")))
                 g.rotate(by: .degrees(60))
             }
-            if tilted {
-                for step in [5.0, 4, 3, 2, 1] {
-                    at(Self.cap + step * 2.2).plate(18, shade("#4A4145", "#17131A", step / 5))
-                }
-            }
-            let cap = at(tilted ? Self.cap : 0)
-            cap.disc(18, "#241F25", "#605450")
-            cap.disc(14, "#121015", "#0C0B0F", 2)
-            cap.box(-7, -7, 14, 14, 7, cap.wash(-6, 6, "#C9B398", "#7D716A", "#3F3533", "#9D856F"), .color(.black))
-            cap.disc(2.2, "#211923")
             g.box(-6, -55, 12, 15, 2, .color(Color(hex: "#CD4520")))
         }
     }
+}
+
+/// The top of a pole, in a square as large as its cog’s.
+struct PoleCap: View {
+    var body: some View {
+        Canvas { g, size in
+            g.scaleBy(x: size.width / 120, y: size.height / 120)
+            g.translateBy(x: 60, y: 60)
+            g.poleCap()
+        }
+    }
+}
+
+extension GraphicsContext {
+    /// A pole of the recorder, seen from the front. It has a fin between every two teeth of the cog around it.
+    func pole() {
+        fill(Hub.opening(.zero), with: .color(Color(hex: "#0D0B10")))
+        disc(31, nil, "#000000", 1)
+        fill(
+            Path(ellipseIn: CGRect(x: -31, y: -31, width: 62, height: 62)),
+            with: .radialGradient(
+                Gradient(colors: ["#3A3338", "#1A171B", "#08070A"].map(Color.init(hex:))),
+                center: CGPoint(x: -4, y: -10), startRadius: 0, endRadius: 46))
+        var fins = self
+        fins.rotate(by: .degrees(30))
+        for _ in 0..<6 {
+            fins.box(-4.5, -35, 9, 18, 3, .color(Color(hex: "#4A4347")), .color(Color(hex: "#8D847C")), 0.8)
+            fins.box(-2, -33, 1.6, 12, 0.8, .color(Color(hex: "#A79D92")))
+            fins.rotate(by: .degrees(60))
+        }
+    }
+
+    func standingPole(turned angle: Double) {
+        var turned = self
+        turned.rotate(by: .radians(angle))
+        turned.pole()
+        poleCap()
+    }
+
+    func poleCap() {
+        func steel(_ r: CGFloat, _ colors: [String], _ x: CGFloat, _ y: CGFloat, _ reach: CGFloat, _ edge: String) {
+            fill(
+                Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r)),
+                with: .radialGradient(
+                    Gradient(colors: colors.map(Color.init(hex:))), center: CGPoint(x: x, y: y), startRadius: 0,
+                    endRadius: reach))
+            disc(r, nil, edge, 1)
+        }
+        steel(22, ["#8F8781", "#4A4346", "#151317"], -7, -9, 34, "#0B090C")
+        steel(16.5, ["#F1E6D6", "#8B837F", "#2A262A"], -6, -7, 25, "#100D11")
+        disc(5.5, "#151216", "#5D5552", 0.8)
+    }
+
+    /// A disc with the hole of the cog in it.
+    fileprivate func ring(_ r: CGFloat, _ fill: Shading, _ edge: String? = nil, _ thickness: CGFloat = 1.5) {
+        var path = Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r))
+        path.addPath(Hub.opening(.zero))
+        self.fill(path, with: fill, style: FillStyle(eoFill: true))
+        if let edge { disc(r, nil, edge, thickness) }
+    }
+}
+
+/// Everything around the cogs has the same two holes, for as long as the tape is off its poles.
+struct TapeHoles: Shape {
+    let open: Bool
+    let lean: CGSize
+    /// How wide the piece is, and where its first hole goes, in the tape’s own units. They’re 343 apart.
+    var across: CGFloat = 800
+    var first = CGPoint(x: 228.5, y: 247.5)
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        guard open else { return path }
+        let scale = rect.width / across
+        for x in [first.x, first.x + 343] {
+            // The cogs sit a little under the face.
+            let center = CGPoint(x: x + lean.width * Hub.sunk, y: first.y + lean.height * Hub.sunk)
+            path.addPath(Hub.opening(lean, at: center), transform: CGAffineTransform(scaleX: scale, y: scale))
+        }
+        return path
+    }
+}
+
+extension Hub {
+    static let sunk: CGFloat = 5
+}
+
+/// How far the poles have turned. They stop between the teeth of whatever cog was around them last.
+final class PoleTurns {
+    var left = -0.18
+    var right = -1.31
+}
+
+extension EnvironmentValues {
+    /// Off the poles: on its way in or out, or turning over.
+    @Entry var tapeLoose = false
+    @Entry var poleTurns: PoleTurns?
 }
 
 /// The ticks and reflected light sit on the clear plastic above both rotating spools.

@@ -227,6 +227,7 @@ private struct TurnedSide: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         content
             .environment(\.tapeLean, side == .front ? TapeBox.lean(at: angle) : .zero)
+            .environment(\.tapeLoose, true)
             .projectionEffect(box.projection(side, at: angle))
             .opacity(TapeBox.shows(side, at: angle) ? 1 : 0)
     }
