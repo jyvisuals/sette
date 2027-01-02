@@ -10,6 +10,7 @@
 		A9942EF8CB57F81E6A6D5B6A /* SmallTape.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84DB54A63AB026275D0B42E /* SmallTape.swift */; };
 		BCE64903E57B7A3F8A402359 /* AdTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED22FE472E1588B14F43FAB /* AdTests.swift */; };
 		8DC4018705E8977C9E6CE945 /* AdBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4513A1416EDA7A911CEE2959 /* AdBreak.swift */; };
+		AB91CD26CB3978955D2542A1 /* HostReads.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43D08EA1C6172E01D825F0C /* HostReads.swift */; };
 		2D79F392FFC699529883B2C1 /* EpisodeCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */; };
 		52521899F4E25F4824B125EB /* Splices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8151F60C45464ED43F0A8280 /* Splices.swift */; };
 		0116407756052778FF85230B /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26018BBC362BC346F8EB3AC8 /* Session.swift */; };
@@ -39,6 +40,8 @@
 		8CA6508B2C997B4F16AE2489 /* People.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAC271241EA813245D265591 /* People.swift */; };
 		903F5CBA30AB2D6067ED5AC7 /* DeckHardware.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13EB3137AA9E6A2386F4A6AB /* DeckHardware.swift */; };
 		AB5FB33AB435C1FFE1C2FDF8 /* Deck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41E3A4B0CE714B436A4D4273 /* Deck.swift */; };
+		B89A77DDBB9EF705BA0E3CE1 /* Awake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223B62A538AD45679589673A /* Awake.swift */; };
+		B506011ACB708161B17841F2 /* Signal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B290A00D10C058DA990688A /* Signal.swift */; };
 		ADA2BC3AF09024627424FB8F /* Directory.json in Resources */ = {isa = PBXBuildFile; fileRef = 93FDBF83E674D28761B5FB49 /* Directory.json */; };
 		20CF092D8F6E467BA32DCF9E /* deck-change.wav in Resources */ = {isa = PBXBuildFile; fileRef = 158999CA82134B5D9128D36E /* deck-change.wav */; };
 		D6A3050516844106901A123B /* deck-eject.wav in Resources */ = {isa = PBXBuildFile; fileRef = E3E28E1843D647F296E765B3 /* deck-eject.wav */; };
@@ -103,6 +106,7 @@
 		E84DB54A63AB026275D0B42E /* SmallTape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmallTape.swift; sourceTree = "<group>"; };
 		5ED22FE472E1588B14F43FAB /* AdTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdTests.swift; sourceTree = "<group>"; };
 		4513A1416EDA7A911CEE2959 /* AdBreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdBreak.swift; sourceTree = "<group>"; };
+		B43D08EA1C6172E01D825F0C /* HostReads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostReads.swift; sourceTree = "<group>"; };
 		1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeCopy.swift; sourceTree = "<group>"; };
 		8151F60C45464ED43F0A8280 /* Splices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Splices.swift; sourceTree = "<group>"; };
 		00D10126349CC5CF3030040A /* Downloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Downloads.swift; sourceTree = "<group>"; };
@@ -117,6 +121,8 @@
 		26018BBC362BC346F8EB3AC8 /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
 		3405F83AB5C127537E4D1011 /* SimulatorFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorFixtures.swift; sourceTree = "<group>"; };
 		41E3A4B0CE714B436A4D4273 /* Deck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Deck.swift; sourceTree = "<group>"; };
+		223B62A538AD45679589673A /* Awake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Awake.swift; sourceTree = "<group>"; };
+		1B290A00D10C058DA990688A /* Signal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Signal.swift; sourceTree = "<group>"; };
 		45A160ADA76FB23208915AAE /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		465939E8AB7624F8EA8D7A87 /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
 		4B9B9FB4E4F068097C04C096 /* ZIPFoundation-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ZIPFoundation-LICENSE.txt"; sourceTree = "<group>"; };
@@ -250,6 +256,7 @@
 			isa = PBXGroup;
 			children = (
 				4513A1416EDA7A911CEE2959 /* AdBreak.swift */,
+				B43D08EA1C6172E01D825F0C /* HostReads.swift */,
 				1FD7BF7E020E18AB801A7C2E /* EpisodeCopy.swift */,
 				8151F60C45464ED43F0A8280 /* Splices.swift */,
 			);
@@ -260,6 +267,8 @@
 			isa = PBXGroup;
 			children = (
 				41E3A4B0CE714B436A4D4273 /* Deck.swift */,
+				223B62A538AD45679589673A /* Awake.swift */,
+				1B290A00D10C058DA990688A /* Signal.swift */,
 				8B6FAA9EDE904618A1CF2F47 /* DeckSounds.swift */,
 				00D10126349CC5CF3030040A /* Downloads.swift */,
 			);
@@ -529,10 +538,13 @@
 				76D35B087DFA786E8A061941 /* CassettePrint.swift in Sources */,
 				FFCCFF5764DB6CB4E9FECC5D /* Database.swift in Sources */,
 				AB5FB33AB435C1FFE1C2FDF8 /* Deck.swift in Sources */,
+				B89A77DDBB9EF705BA0E3CE1 /* Awake.swift in Sources */,
+				B506011ACB708161B17841F2 /* Signal.swift in Sources */,
 				63F7C6A12C6D4344A3655194 /* DeckSounds.swift in Sources */,
 				903F5CBA30AB2D6067ED5AC7 /* DeckHardware.swift in Sources */,
 				B26617AEEE2E1138863E41D9 /* Discover.swift in Sources */,
 				8DC4018705E8977C9E6CE945 /* AdBreak.swift in Sources */,
+				AB91CD26CB3978955D2542A1 /* HostReads.swift in Sources */,
 				2D79F392FFC699529883B2C1 /* EpisodeCopy.swift in Sources */,
 				52521899F4E25F4824B125EB /* Splices.swift in Sources */,
 				6D9155EB586F847BF16289E2 /* Downloads.swift in Sources */,

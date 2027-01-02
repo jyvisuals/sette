@@ -8,8 +8,14 @@ extension UTType {
 
 @main
 struct SetteApp: App {
-    @State private var model = Session()
+    @State private var model: Session
     @Environment(\.scenePhase) private var phase
+
+    init() {
+        let session = Session()
+        session.wake()
+        _model = State(initialValue: session)
+    }
 
     var body: some Scene {
         WindowGroup {

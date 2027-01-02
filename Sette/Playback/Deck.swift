@@ -21,10 +21,14 @@ final class Deck {
     private(set) var waiting = false
     private(set) var failure: String?
     private(set) var sleepUntil: Date?
-    /// Ads in the loaded episode, in order.
+    /// Ads in the loaded episode, in order, at their times in the file that’s playing.
     private(set) var breaks: [AdBreak] = []
     /// The break just jumped over, for as long as there’s a way back to it.
     private(set) var skipped: AdBreak?
+    /// Where the tape was before it was wound a long way, for as long as there’s a way back.
+    private(set) var leftAt: Double?
+    /// In the deck from last time. Nothing is fetched for it until it plays.
+    private(set) var parked = false
     var skipsAds = UserDefaults.standard.object(forKey: Deck.skipSetting) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(skipsAds, forKey: Deck.skipSetting)
@@ -40,6 +44,8 @@ final class Deck {
     var onSave: ((Episode, Bool) -> Void)?
     var onEnd: ((Episode, Bool) -> Void)?
     var onSkip: (() -> Void)?
+    /// Play was pressed on a parked tape.
+    var onWake: (() -> Void)?
 
     @ObservationIgnored private let route = AudioRoute()
     @ObservationIgnored private var activation: Task<Void, Never>?
@@ -47,7 +53,8 @@ final class Deck {
     @ObservationIgnored private var positionObserver: Any?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var listeners: [NSObjectProtocol] = []
-    @ObservationIgnored private var endListener: NSObjectProtocol?
+    /// Notices about the address that is in the player.
+    @ObservationIgnored private var itemListeners: [NSObjectProtocol] = []
     @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
     @ObservationIgnored private var interruptionPaused = false
     @ObservationIgnored private var isSeeking = false
@@ -60,14 +67,33 @@ final class Deck {
     @ObservationIgnored private var expecting = false
     /// A copy on the phone, to change over to when it won’t be heard.
     @ObservationIgnored private var copy: URL?
+    /// The copy came from the address that’s playing, so everything in it is in the same place.
+    @ObservationIgnored private var copyMatches = true
+    /// The player stopped by itself, and the tape still has a way to go.
+    @ObservationIgnored private var starving = false
+    /// Runs until the sound is back.
+    @ObservationIgnored private var rescue: Task<Void, Never>?
+    /// Where a stream said it was done, well before the end.
+    @ObservationIgnored private var endedShort: Double?
+    /// Play was pressed before there was a tape in the deck.
+    @ObservationIgnored private var eager = Date.distantPast
     /// Worth one try if the address stops working.
     @ObservationIgnored private var spare: URL?
     /// Breaks the listener went back to hear.
     @ObservationIgnored private var kept: Set<AdBreak> = []
+    /// Ads that were put into the file.
+    @ObservationIgnored private var added: [AdBreak] = []
+    /// Ads the host reads out, at times that count from the top of the show.
+    @ObservationIgnored private var reads: [AdBreak] = []
+    /// How long the show says it is.
+    @ObservationIgnored private var stated = 0.0
+    /// How far into the file the times in the notes hold. Nil until someone has looked.
+    @ObservationIgnored private var trusted: Double?
     /// How long the file is that the ads were found in. Nil while it is still arriving.
     @ObservationIgnored private var adsLength: Double?
     @ObservationIgnored private var adObserver: Any?
     @ObservationIgnored private var wayBack: Task<Void, Never>?
+    @ObservationIgnored private var forgetSpot: Task<Void, Never>?
     /// Playback began at the top, after the show’s own intro skip.
     @ObservationIgnored private var fromTheTop = false
     @ObservationIgnored private var seekVersion = 0
@@ -76,23 +102,30 @@ final class Deck {
 
     /// With `expected`, the address follows later through `supply`.
     func load(
-        _ incoming: Episode, show: Podcast, source: URL?, autoplay: Bool = true, expected: Bool = false
+        _ incoming: Episode, show: Podcast, source: URL?, spare: URL? = nil, autoplay: Bool = true,
+        expected: Bool = false
     ) {
         activation?.cancel()
         if episode != nil { save(force: true) }
         player.pause()
-        if let endListener { NotificationCenter.default.removeObserver(endListener) }
+        stopListening()
+        endRescue()
+        endedShort = nil
+        parked = false
+        dropLeftAt()
         observations.removeAll()
         player.replaceCurrentItem(with: nil)
         seekVersion += 1
         isSeeking = false
         forgetAds()
+        reads = []
+        stated = 0
         copy = nil
-        spare = nil
+        self.spare = spare
         expecting = expected && source == nil
         held = false
         runAfterSeek = false
-        cover = nil
+        if self.show?.id != show.id { cover = nil }
         var item = incoming
         if item.completed {
             item.completed = false
@@ -126,6 +159,18 @@ final class Deck {
         if autoplay { play() } else { updateSystem() }
     }
 
+    /// Put back the tape from last time, paused where it was. Play wakes it.
+    func park(_ incoming: Episode, show: Podcast) {
+        guard episode == nil else { return }
+        self.show = show
+        episode = incoming
+        currentID = incoming.id
+        parked = true
+        updateSystem()
+        // Headphones can start Sette and press Play before it has found the tape.
+        if eager.timeIntervalSinceNow > -12 { play() }
+    }
+
     /// The address of an episode that was loaded without one, and another to fall back on.
     /// False when it came too late.
     @discardableResult
@@ -139,19 +184,26 @@ final class Deck {
         return true
     }
 
-    /// The whole episode is on the phone now. Change over at the next quiet moment.
-    func rest(on file: URL, for id: String) {
+    /// The whole episode is on the phone now. Change over at the next quiet moment, or at once if it’s quiet already.
+    /// A copy that doesn’t match was put together with other ads, so it’s only for when the stream lets go.
+    func rest(on file: URL, for id: String, matches: Bool = true) {
         guard currentID == id, source != file else { return }
         copy = file
-        if !playing && !expecting { useCopy() }
+        copyMatches = matches
+        if expecting { return }
+        if !playing { useCopy() } else if waiting { starve() }
     }
 
     /// False when there was nothing to change over to.
     @discardableResult
-    private func useCopy() -> Bool {
-        guard let file = copy, FileManager.default.fileExists(atPath: file.path) else { return false }
+    private func useCopy(whatever: Bool = false) -> Bool {
+        guard let file = copy, copyMatches || whatever, FileManager.default.fileExists(atPath: file.path) else {
+            return false
+        }
         copy = nil
-        spare = nil
+        // If the copy turns out to be no good, the stream is still there.
+        if let source, !source.isFileURL { spare = source }
+        endRescue()
         expecting = false
         failure = nil
         source = file
@@ -169,10 +221,10 @@ final class Deck {
 
     /// Put an address in the player, at the spot the episode has reached.
     private func attach(_ source: URL) {
-        if let endListener { NotificationCenter.default.removeObserver(endListener) }
+        stopListening()
         observations.removeAll()
         player.pause()
-        if positionObserver == nil { connectSystem() }
+        connect()
         // Only a file can be read through for exact times without a long wait.
         let asset = AVURLAsset(url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: source.isFileURL])
         let avItem = AVPlayerItem(asset: asset)
@@ -197,26 +249,142 @@ final class Deck {
             player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
+                    let status = self.player.timeControlStatus
+                    if status == .playing { self.endRescue() }
                     self.waiting =
                         self.playing
-                        && (self.expecting || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+                        && (self.expecting || self.starving || status == .waitingToPlayAtSpecifiedRate
+                            || (self.isSeeking && self.runAfterSeek))
+                    if self.waiting { self.starve() }
                     self.updateSystem()
                 }
             })
-        endListener = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.didPlayToEndTimeNotification,
-            object: avItem, queue: .main
-        ) { [weak self, weak avItem] _ in
-            Task { @MainActor [weak self, weak avItem] in
-                guard let self, avItem === self.player.currentItem else { return }
-                self.finish()
-            }
-        }
+        listen(for: AVPlayerItem.didPlayToEndTimeNotification, from: avItem) { $0.reachedEnd() }
+        listen(for: AVPlayerItem.failedToPlayToEndTimeNotification, from: avItem) { $0.starve(stopped: true) }
+        listen(for: AVPlayerItem.playbackStalledNotification, from: avItem) { $0.starve() }
         if position > 0 { move(to: position) }
     }
 
+    private func listen(
+        for name: Notification.Name, from item: AVPlayerItem, _ action: @escaping @MainActor @Sendable (Deck) -> Void
+    ) {
+        itemListeners.append(
+            NotificationCenter.default.addObserver(forName: name, object: item, queue: .main) {
+                [weak self, weak item] _ in
+                Task { @MainActor [weak self, weak item] in
+                    guard let self, item === self.player.currentItem else { return }
+                    action(self)
+                }
+            })
+    }
+
+    private func stopListening() {
+        for token in itemListeners { NotificationCenter.default.removeObserver(token) }
+        itemListeners.removeAll()
+    }
+
+    // MARK: Dead zones
+
+    /// The sound ran dry, or the stream let go. The copy carries on if it’s here. If it isn’t, keep asking
+    /// until the signal is back, for five minutes. After that, a voice out of nowhere is no longer welcome.
+    private func starve(stopped: Bool = false) {
+        guard playing, !expecting, !held else { return }
+        if copy != nil {
+            catchSpot()
+            if useCopy(whatever: true) { return }
+        }
+        guard source?.isFileURL == false else { return }
+        if stopped {
+            catchSpot()
+            starving = true
+            waiting = true
+            updateSystem()
+        }
+        guard rescue == nil else { return }
+        // Silence doesn’t keep an app awake. This buys it half a minute.
+        let awake = Awake("Waiting for a signal")
+        rescue = Task { [weak self] in
+            defer { awake.end() }
+            var patience = stopped ? 1.0 : 8.0
+            var waited = 0.0
+            var arrived = self?.arrived ?? 0
+            while true {
+                do { try await Task.sleep(for: .seconds(patience)) } catch { return }
+                guard let self else { return }
+                guard self.playing, !self.expecting else {
+                    self.rescue = nil
+                    return
+                }
+                waited += patience
+                if waited > 300 { return self.giveUp() }
+                guard Signal.shared.connected else {
+                    patience = 2
+                    continue
+                }
+                // A slow connection is still a connection.
+                if !self.starving, self.arrived > arrived {
+                    arrived = self.arrived
+                    patience = 8
+                    continue
+                }
+                if let source = self.source { self.attach(source) }
+                self.resume()
+                arrived = 0
+                patience = min(30, max(8, patience * 1.5))
+            }
+        }
+    }
+
+    /// Seconds of the stream that are in the player.
+    private var arrived: Double {
+        player.currentItem?.loadedTimeRanges.map { $0.timeRangeValue.end.seconds }.max() ?? 0
+    }
+
+    private func endRescue() {
+        rescue?.cancel()
+        rescue = nil
+        starving = false
+    }
+
+    private func giveUp() {
+        endRescue()
+        player.pause()
+        playing = false
+        waiting = false
+        save(force: true)
+        failure = "The connection is gone. Press Play to carry on from here."
+        updateSystem()
+    }
+
+    /// The last report can be half a second old. The player knows where the sound stopped.
+    private func catchSpot() {
+        let now = player.currentTime().seconds
+        guard !isSeeking, now.isFinite, now > position, now - position < 3 else { return }
+        episode?.position = now
+    }
+
+    /// A stream that gets cut off can say that it’s done. Believe it near the end, or when it stops in the
+    /// same place twice. Otherwise hold on to the spot and fetch the rest.
+    private func reachedEnd() {
+        let now = player.currentTime().seconds
+        guard source?.isFileURL == false, now.isFinite, duration - now > max(15, duration * 0.05),
+            endedShort.map({ abs($0 - now) > 5 }) ?? true
+        else { return finish() }
+        endedShort = now
+        episode?.position = now
+        save(force: true)
+        starve(stopped: true)
+    }
+
     func play() {
-        guard let episode, show != nil else { return }
+        guard let episode, show != nil else {
+            eager = .now
+            return
+        }
+        if parked {
+            onWake?()
+            return
+        }
         if expecting {
             playing = true
             waiting = true
@@ -231,7 +399,7 @@ final class Deck {
             }
         }
         if episode.completed || (episode.duration > 0 && episode.position >= episode.duration) {
-            seek(to: 0)
+            go(to: 0)
         }
         activation?.cancel()
         // Play wins, even if the end of a drag got lost.
@@ -253,6 +421,7 @@ final class Deck {
 
     func pause() {
         activation?.cancel()
+        endRescue()
         markSpot()
         playing = false
         waiting = false
@@ -314,10 +483,37 @@ final class Deck {
                 spot -= min(ad.end, start) - ad.start
             }
         }
-        seek(to: spot)
+        go(to: spot)
     }
 
-    func seek(to second: Double, save shouldSave: Bool = true) {
+    /// Wind to a spot. After a long way there’s a way back, in case it was a slip of the thumb.
+    func seek(to second: Double) {
+        let start = position
+        go(to: second)
+        guard episode != nil, abs(position - start) > 60 else { return }
+        skipped = nil
+        leftAt = start
+        forgetSpot?.cancel()
+        forgetSpot = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            self?.leftAt = nil
+        }
+    }
+
+    /// Back to where the tape was, to the second. Even in the middle of an ad, if that’s where it was.
+    func goBack() {
+        guard let spot = leftAt else { return }
+        dropLeftAt()
+        fromTheTop = false
+        place(at: spot, save: true)
+    }
+
+    private func dropLeftAt() {
+        forgetSpot?.cancel()
+        leftAt = nil
+    }
+
+    private func go(to second: Double) {
         guard episode != nil, second.isFinite else { return }
         fromTheTop = false
         if let skipped, abs(second - skipped.end) > 60 { self.skipped = nil }
@@ -326,7 +522,7 @@ final class Deck {
         if let ad = ads.first(where: { $0.start <= spot && spot < $0.end }) {
             spot = spot >= position ? ad.end : max(0, ad.start - 5)
         }
-        place(at: spot, save: shouldSave)
+        place(at: spot, save: true)
     }
 
     private func place(at spot: Double, save shouldSave: Bool) {
@@ -360,42 +556,87 @@ final class Deck {
 
     // MARK: Ads
 
-    /// The breaks to jump over. Empty when they were found in a file that doesn’t match this one.
-    private var ads: [AdBreak] {
-        guard skipsAds, !breaks.isEmpty, timesMatch else { return [] }
-        return breaks.filter { !kept.contains($0) }
+    /// The breaks to jump over.
+    private var ads: [AdBreak] { skipsAds ? breaks.filter { !kept.contains($0) } : [] }
+
+    /// The ads that were put in were looked for already.
+    var looked: Bool { adsLength != nil || !added.isEmpty }
+
+    /// The length of what’s in the player, once it knows.
+    private var itemLength: Double? {
+        let length = player.currentItem?.duration.seconds ?? .nan
+        return length.isFinite && length > 0 ? length : nil
     }
 
     private var timesMatch: Bool {
         guard let adsLength else { return true }
-        let length = player.currentItem?.duration.seconds ?? .nan
-        return length.isFinite && length > 0 ? abs(length - adsLength) < 2 : source?.isFileURL == true
+        return itemLength.map { abs($0 - adsLength) < 2 } ?? (source?.isFileURL == true)
+    }
+
+    /// The host’s own reads, moved along by the ads that were put in before them. That takes knowing what was
+    /// put in. Until someone has looked, a file that’s exactly as long as the show will do.
+    private var readsHere: [AdBreak] {
+        guard !reads.isEmpty, timesMatch else { return [] }
+        let sure = trusted ?? itemLength.flatMap { stated > 0 && abs($0 - stated) < 4 ? $0 : nil } ?? 0
+        return reads.compactMap {
+            let here = AdBreak(start: spot(atShowTime: $0.start), end: spot(atShowTime: $0.end))
+            return here.end < sure ? here : nil
+        }
     }
 
     /// Ads found in the loaded episode. `length` is that of the whole file, or nil while it is still
     /// arriving from the address that is playing.
     func setAds(_ found: [AdBreak], length: Double?, for id: String) {
+        setAds(Findings(ads: found, length: length), for: id)
+    }
+
+    func setAds(_ findings: Findings, for id: String) {
         guard currentID == id else { return }
-        breaks = found
-        adsLength = length
-        if let adObserver { player.removeTimeObserver(adObserver) }
-        adObserver = nil
-        if !found.isEmpty {
-            let starts = found.map { NSValue(time: CMTime(seconds: $0.start, preferredTimescale: 600)) }
-            adObserver = player.addBoundaryTimeObserver(forTimes: starts, queue: .main) { [weak self] in
-                Task { @MainActor [weak self] in
-                    guard let self, !self.isSeeking else { return }
-                    self.tick(self.player.currentTime().seconds)
-                }
-            }
-        }
+        let found = findings.ads
+        added = found
+        adsLength = findings.length
+        trusted = findings.trusted
+        markAds()
         // When the bitrate changes along the way, a player can only guess at times in a stream.
         // The copy has them right, so don’t wait for a quiet moment.
-        if playing, skipsAds, !found.isEmpty, copy != nil, !timesMatch {
+        if playing, skipsAds, !found.isEmpty || !reads.isEmpty, copy != nil, copyMatches, !timesMatch {
             markSpot()
             useCopy()
         }
         passAds()
+    }
+
+    /// Ads the notes give a time for. `stated` is the length of the show they count in.
+    func setReads(_ found: [AdBreak], stated: Double, for id: String) {
+        guard currentID == id, found != reads || stated != self.stated else { return }
+        reads = found
+        self.stated = stated
+        markAds()
+        passAds()
+    }
+
+    /// Put both kinds together, and listen for where they start.
+    private func markAds() {
+        var all: [AdBreak] = []
+        for ad in ((timesMatch ? added : []) + readsHere).sorted(by: { $0.start < $1.start }) {
+            if let last = all.last, ad.start - last.end < 1 {
+                all[all.count - 1].end = max(last.end, ad.end)
+            } else {
+                all.append(ad)
+            }
+        }
+        guard all != breaks else { return }
+        breaks = all
+        if let adObserver { player.removeTimeObserver(adObserver) }
+        adObserver = nil
+        guard !all.isEmpty else { return }
+        let starts = all.map { NSValue(time: CMTime(seconds: $0.start, preferredTimescale: 600)) }
+        adObserver = player.addBoundaryTimeObserver(forTimes: starts, queue: .main) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isSeeking else { return }
+                self.tick(self.player.currentTime().seconds)
+            }
+        }
     }
 
     private func forgetAds() {
@@ -403,9 +644,11 @@ final class Deck {
         adObserver = nil
         wayBack?.cancel()
         breaks = []
+        added = []
         kept = []
         skipped = nil
         adsLength = nil
+        trusted = nil
     }
 
     /// Jump over the ads that are playing, if any are.
@@ -427,6 +670,7 @@ final class Deck {
             complete()
             return
         }
+        dropLeftAt()
         skipped = jump.over
         wayBack?.cancel()
         wayBack = Task { [weak self] in
@@ -445,7 +689,7 @@ final class Deck {
         wayBack?.cancel()
         skipped = nil
         kept.insert(ad)
-        seek(to: ad.start)
+        go(to: ad.start)
     }
 
     /// Time left to listen from here on, without the ads that will be skipped.
@@ -457,7 +701,7 @@ final class Deck {
     /// Times in the notes count from the top of the show, as it was before ads went in.
     func spot(atShowTime seconds: Double) -> Double {
         var spot = seconds
-        for ad in breaks where ad.start <= spot { spot += ad.length }
+        for ad in added where ad.start <= spot { spot += ad.length }
         return spot
     }
 
@@ -505,24 +749,31 @@ final class Deck {
     private func readDuration() {
         if let value = player.currentItem?.duration.seconds, value.isFinite, value > 0 {
             episode?.duration = value
+            markAds()
         }
         updateSystem()
     }
 
     private func fail() {
         // An address can run out during a long pause. See what else there is before giving up.
-        if useCopy() { return }
+        if useCopy(whatever: true) { return }
         if let spare {
             self.spare = nil
+            if let source { EpisodeCopy.discard(source) }
             source = spare
             if adsLength == nil { forgetAds() }
             attach(spare)
             resume()
             return
         }
+        if playing, source?.isFileURL == false, !Signal.shared.connected || Signal.lost(player.currentItem?.error) {
+            starve(stopped: true)
+            return
+        }
+        endRescue()
         playing = false
         waiting = false
-        failure = "Couldn’t play this episode. Check your connection or refresh the show, then try again."
+        failure = "Couldn’t play this episode. Check your connection, then press Play."
         updateSystem()
     }
 
@@ -539,9 +790,11 @@ final class Deck {
         item.played = Date.now.timeIntervalSince1970
         item.position = item.duration > 0 ? item.duration : item.position
         episode = item
+        endRescue()
         playing = false
         waiting = false
         skipped = nil
+        dropLeftAt()
         updateSystem()
         onEnd?(item, wasPlaying)
     }
@@ -569,7 +822,9 @@ final class Deck {
         updateSystem()
     }
 
-    private func connectSystem() {
+    /// Hear the buttons on the lock screen, headphones and car. Works with nothing in the deck yet.
+    func connect() {
+        guard positionObserver == nil else { return }
         let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
         positionObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in self?.tick(time.seconds) }
@@ -577,11 +832,14 @@ final class Deck {
         let center = MPRemoteCommandCenter.shared()
         center.skipBackwardCommand.preferredIntervals = [15]
         center.skipForwardCommand.preferredIntervals = [30]
-        bind(center.playCommand) { $0.play() }
-        bind(center.pauseCommand) { $0.pause() }
-        bind(center.togglePlayPauseCommand) { $0.toggle() }
-        bind(center.skipBackwardCommand) { $0.skip(-15) }
-        bind(center.skipForwardCommand) { $0.skip(30) }
+        bind(center.playCommand) { deck, _ in deck.play() }
+        bind(center.pauseCommand) { deck, _ in deck.pause() }
+        bind(center.togglePlayPauseCommand) { deck, _ in deck.toggle() }
+        bind(center.skipBackwardCommand) { deck, amount in deck.skip(-(amount ?? 15)) }
+        bind(center.skipForwardCommand) { deck, amount in deck.skip(amount ?? 30) }
+        // Two presses on headphones, or the arrows on a steering wheel.
+        bind(center.previousTrackCommand) { deck, amount in deck.skip(-(amount ?? 15)) }
+        bind(center.nextTrackCommand) { deck, amount in deck.skip(amount ?? 30) }
         let seek = center.changePlaybackPositionCommand
         seek.isEnabled = true
         commands.append(
@@ -627,11 +885,13 @@ final class Deck {
             })
     }
 
-    private func bind(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (Deck) -> Void) {
+    private func bind(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (Deck, Double?) -> Void) {
         command.isEnabled = true
-        let target = command.addTarget { [weak self] _ in
+        let target = command.addTarget { [weak self] event in
+            // “Skip ahead two minutes” comes with its own amount.
+            let amount = (event as? MPSkipIntervalCommandEvent)?.interval ?? 0
             Task { @MainActor [weak self] in
-                if let self { action(self) }
+                if let self { action(self, amount > 0 ? amount : nil) }
             }
             return .success
         }
@@ -641,10 +901,11 @@ final class Deck {
     func disconnect() {
         pause()
         forgetAds()
+        dropLeftAt()
         if let positionObserver { player.removeTimeObserver(positionObserver) }
         positionObserver = nil
         observations.removeAll()
-        if let endListener { NotificationCenter.default.removeObserver(endListener) }
+        stopListening()
         for token in listeners { NotificationCenter.default.removeObserver(token) }
         listeners.removeAll()
         for (command, target) in commands { command.removeTarget(target) }

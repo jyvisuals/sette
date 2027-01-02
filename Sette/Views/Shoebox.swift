@@ -154,7 +154,7 @@ struct PanelKey: ButtonStyle {
 struct TurningTape<Back: View>: View {
     let tape: LoadedTape
     let playing: Bool
-    /// 0 shows the front, 180 the back.
+    /// 0 shows the front, 180 and -180 the back. A tape pushed to the left turns below zero.
     let angle: Double
     /// Height of the upright tape.
     let height: CGFloat
@@ -197,10 +197,11 @@ struct TapeBox {
 
     /// A side is only drawn while it faces the listener.
     static func shows(_ side: Side, at angle: Double) -> Bool {
-        switch side {
-        case .front: angle < 90
-        case .back: angle >= 90
-        case .edge: angle > 0.5 && angle < 179.5
+        let turn = abs(angle).truncatingRemainder(dividingBy: 360)
+        return switch side {
+        case .front: turn < 90 || turn >= 270
+        case .back: turn >= 90 && turn < 270
+        case .edge: turn.truncatingRemainder(dividingBy: 180) > 0.5 && turn.truncatingRemainder(dividingBy: 180) < 179.5
         }
     }
 
@@ -214,8 +215,10 @@ struct TapeBox {
             transform = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, half)
             transform = CATransform3DConcat(transform, CATransform3DMakeRotation(.pi, 0, 1, 0))
         case .edge:
+            // The edge that comes around depends on which way it turns.
+            let left = sin(angle * .pi / 180) >= 0
             transform = CATransform3DMakeTranslation(-half, -size.height / 2, size.width / 2)
-            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(-.pi / 2, 0, 1, 0))
+            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(left ? -.pi / 2 : .pi / 2, 0, 1, 0))
         }
         transform = CATransform3DConcat(transform, CATransform3DMakeRotation(angle * .pi / 180, 0, 1, 0))
         transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(0, 0, -half))

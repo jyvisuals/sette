@@ -14,6 +14,17 @@ enum TapeTransition: String, CaseIterable {
     case turn = "Flip changer"
     case pair = "Twin decks"
     case classic = "Original"
+
+    /// The part of the change that a finger does before the catch gives way. The glass is open by then, or the
+    /// machine has begun to move.
+    var lead: Double {
+        switch self {
+        case .classic: 0.205
+        case .turn: 0.2
+        case .drawer: 0.24
+        case .pair: 0.25
+        }
+    }
 }
 
 struct DoorCycle {
@@ -22,7 +33,10 @@ struct DoorCycle {
     var style: TapeTransition = .classic
     var direction = 1
     var source: CasePickup?
-    let start = Date.now
+    /// The part of the way that a hand did already.
+    var head = 0.0
+    let began = Date.now
+    var start: Date { began.addingTimeInterval(-head * duration) }
 
     var duration: Double {
         if source != nil { return CaseTransfer.duration }
@@ -30,12 +44,20 @@ struct DoorCycle {
     }
 }
 
-struct CassetteDeck: View {
+struct CassetteDeck: View, Animatable {
     let tape: LoadedTape
     let cycle: DoorCycle?
     let playing: Bool
     var empty = false
     var pickup: TapeHinge.Pickup?
+    /// A change that a finger is trying out, and how far into it the finger is.
+    var trial: (next: LoadedTape, cycle: DoorCycle)?
+    var pulled = 0.0
+
+    nonisolated var animatableData: Double {
+        get { pulled }
+        set { pulled = newValue }
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -46,8 +68,12 @@ struct CassetteDeck: View {
                 let t = cycle.map { min(1, max(0, clock.date.timeIntervalSince($0.start) / $0.duration)) } ?? 1
                 if let cycle, pickup == nil, cycle.change != .eject, cycle.style != .classic {
                     Changer(tape: tape, cycle: cycle, time: t, size: size)
+                } else if let trial, cycle == nil, pulled > 0, trial.cycle.style != .classic {
+                    Changer(tape: trial.next, cycle: trial.cycle, time: pulled, size: size)
                 } else {
-                    let frame = pickup?.scene.motion ?? cycle.map { TapeMotion.frame($0.change, at: t) } ?? TapeMotion()
+                    let frame =
+                        pickup?.scene.motion ?? cycle.map { TapeMotion.frame($0.change, at: t) }
+                        ?? (pulled > 0 ? .frame(.swap, at: pulled) : TapeMotion())
                     let hinge = TapeHinge(size: size, motion: frame)
                     bay
                     if !empty {

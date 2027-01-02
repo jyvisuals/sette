@@ -92,6 +92,25 @@ actor Library {
         return shelf
     }
 
+    /// What was playing last, if it still has a way to go.
+    func lastTape() throws -> (Episode, Podcast)? {
+        let db = try connection()
+        let recent = try db.fetch(
+            """
+            SELECT \(Self.episodeColumns) FROM episodes
+            WHERE played>0 AND completed=0 AND removed=0 AND position>0 ORDER BY played DESC LIMIT 5
+            """, [], Self.readEpisode)
+        for episode in recent {
+            guard
+                let show = try db.fetch(
+                    "SELECT \(Self.showColumns) FROM shows WHERE id=?", [.text(episode.showID)], Self.readShow
+                ).first, !episode.nearlyFinished(speed: show.speed)
+            else { continue }
+            return (episode, show)
+        }
+        return nil
+    }
+
     func episode(_ id: String) throws -> Episode? {
         try connection().fetch("SELECT \(Self.episodeColumns) FROM episodes WHERE id=?", [.text(id)], Self.readEpisode)
             .first

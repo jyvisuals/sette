@@ -98,23 +98,37 @@ import XCTest
         tape.tap()
         XCTAssertEqual(button("transport.play").label, "Play")
         let initialTime = tape.value as? String
-        tape.swipeLeft()
+        func drag(from: CGVector, to: CGVector) {
+            tape.coordinate(withNormalizedOffset: from).press(
+                forDuration: 0.06, thenDragTo: tape.coordinate(withNormalizedOffset: to), withVelocity: .slow,
+                thenHoldForDuration: 0.03)
+        }
+        // Not far enough for the catch, so the glass falls shut on the same tape.
+        drag(from: CGVector(dx: 0.3, dy: 0.5), to: CGVector(dx: 0.52, dy: 0.5))
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertEqual(tape.label, first)
+        XCTAssertFalse(app.scrollViews["player.notes.scroll"].exists)
+        // Only the wheels wind it.
+        drag(from: CGVector(dx: 0.92, dy: 0.3), to: CGVector(dx: 0.92, dy: 0.7))
+        XCTAssertEqual(tape.value as? String, initialTime)
+        drag(from: CGVector(dx: 0.48, dy: 0.3), to: CGVector(dx: 0.48, dy: 0.7))
+        XCTAssertNotEqual(tape.value as? String, initialTime)
+        XCTAssertEqual(button("transport.play").label, "Play")
+        // A slip of the thumb can be undone.
+        button("player.back").tap()
+        XCTAssertEqual(tape.value as? String, initialTime)
+        tape.swipeRight()
         XCTAssertTrue(
             tape.wait(for: \.label, toEqual: "Common Ground, What happens after the tide goes out?", timeout: 4))
         XCTAssertEqual(button("transport.play").label, "Play")
         image("Second tape")
-        // The door has to close before the next change.
-        XCTAssertTrue(button("player.notes").waitForExistence(timeout: 2))
+        XCTAssertTrue(button("player.feed").waitForExistence(timeout: 2))
+        // Down is back to the Feed.
         Thread.sleep(forTimeInterval: 1.4)
-        tape.swipeRight()
-        XCTAssertTrue(tape.wait(for: \.label, toEqual: first, timeout: 4))
-        XCTAssertEqual(tape.value as? String, initialTime)
-        Thread.sleep(forTimeInterval: 1.4)
-        let start = tape.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        let end = tape.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-        start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.03)
-        XCTAssertNotEqual(tape.value as? String, initialTime)
-        XCTAssertEqual(button("transport.play").label, "Play")
+        button("player.feed").tap()
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        XCTAssertTrue(button("Episodes").isSelected)
+        XCTAssertTrue(button("mini.open").exists)
     }
 
     func testBackgroundPlayback() async throws {
@@ -180,7 +194,7 @@ import XCTest
         XCTAssertNotEqual(time.label, a)
         button("transport.Back 15 seconds").tap()
         let paused = time.label
-        button("player.notes").tap()
+        button("player.tape").swipeLeft()
         let notes = app.scrollViews["player.notes.scroll"]
         XCTAssertTrue(notes.waitForExistence(timeout: 5))
         notes.swipeUp()
@@ -197,14 +211,14 @@ import XCTest
         XCTAssertEqual(wheel.value as? String, "1×")
         button("Done").tap()
         XCTAssertEqual(button("player.time").label, paused)
-        XCTAssertEqual(button("player.notes").label, "Turn the tape back over")
+        XCTAssertTrue(notes.exists)
         button("player.show").tap()
         XCTAssertTrue(app.textFields["Find an episode"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         // A tap while the page is still sliding away gets lost.
         XCTAssertTrue(app.textFields["Find an episode"].wait(for: \.exists, toEqual: false, timeout: 8))
-        XCTAssertEqual(button("player.notes").label, "Turn the tape back over")
-        button("player.notes").tap()
+        XCTAssertTrue(notes.waitForExistence(timeout: 4))
+        notes.swipeRight()
         XCTAssertTrue(notes.wait(for: \.exists, toEqual: false, timeout: 8))
         XCTAssertTrue(button("player.tape").exists)
         button("transport.Eject to Feed").tap()
@@ -223,7 +237,7 @@ import XCTest
         let title = cover.label
         cover.tap()
         XCTAssertTrue(button("player.tape").label.contains(String(title.dropFirst("Play ".count))))
-        XCTAssertTrue(button("player.notes").exists)
+        XCTAssertTrue(button("player.feed").exists)
         button("transport.Playback settings").tap()
         let menu = app.descendants(matching: .any).matching(identifier: "settings.motion").firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 6))
@@ -257,12 +271,10 @@ import XCTest
         let tape = button("player.tape")
         let first = tape.label
         XCTAssertTrue(first.contains("The disappearing dunes"))
-        XCTAssertTrue(button("player.notes").exists)
-        tape.swipeLeft()
-        XCTAssertTrue(tape.wait(for: \.label, toEqual: "Sounding Lines, A night aboard the last lightship", timeout: 4))
-        XCTAssertTrue(button("player.notes").exists)
+        XCTAssertTrue(button("player.feed").exists)
         tape.swipeRight()
-        XCTAssertTrue(tape.wait(for: \.label, toEqual: first, timeout: 4))
+        XCTAssertTrue(tape.wait(for: \.label, toEqual: "Sounding Lines, A night aboard the last lightship", timeout: 4))
+        XCTAssertTrue(button("player.feed").exists)
         button("transport.Eject to Feed").tap()
         // UIKit exposes the tab bar before the player has finished sliding off it.
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
@@ -287,7 +299,7 @@ import XCTest
         XCTAssertTrue(tape.label.contains("The Fifth Window"))
         // The notes control appears after the tape seats. Wait for that state,
         // since the keys enter the accessibility tree partway through the pan.
-        XCTAssertTrue(button("player.notes").wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(button("player.feed").wait(for: \.isHittable, toEqual: true, timeout: 5))
         button("transport.Eject to Feed").tap()
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
         XCTAssertTrue(button("Episodes").isSelected)

@@ -128,14 +128,23 @@ struct TapeHinge {
     }
 }
 
-/// A drag on the upright tape. Along it winds the episode, across it changes tapes.
+/// A drag on the upright tape. Along it winds the episode. To the right it pulls the tape out for the next
+/// one, and to the left it turns it over.
 struct TapeStroke {
     enum Axis { case seek, change }
     /// Anything quicker is a flick.
     static let flick = 0.235
+    /// How far across a finger goes before the catch gives way.
+    static let catchPoint: CGFloat = 118
+    /// The most that one stroke along the whole tape winds.
+    static let longest = 1800.0
     let axis: Axis
     let start: TimeInterval
     let position: Double
+    /// The catch gave way. The rest of this drag does nothing.
+    var spent = false
+    /// It began on the wheels, so it can wind.
+    var winds = true
 
     init(delta: CGSize, start: TimeInterval, position: Double) {
         axis = abs(delta.width) > abs(delta.height) ? .change : .seek
@@ -146,7 +155,29 @@ struct TapeStroke {
     /// The tape runs from the top reel to the bottom one, so down is forward.
     func seek(distance: CGFloat, span: CGFloat, duration: Double, end: TimeInterval) -> Double {
         let flick = end - start < Self.flick && abs(distance) >= 18
-        let shift = flick ? (distance < 0 ? -15.0 : 30.0) : duration * distance / max(1, span)
+        let shift = flick ? (distance < 0 ? -15.0 : 30.0) : min(duration, Self.longest) * distance / max(1, span)
         return max(0, min(duration, position + shift))
+    }
+
+    /// How far a drag across got toward the catch, from -1 to 1. With nothing to change to, it stops short.
+    static func pull(_ distance: CGFloat, blocked: Bool = false) -> Double {
+        let way = max(0, abs(distance) - 10) / (catchPoint - 10)
+        let amount = blocked ? 0.55 * way / (way + 0.7) : min(1, way)
+        return distance < 0 ? -amount : amount
+    }
+
+    /// The two wheels and the tape between them, on an upright deck of this size. Only a hand there winds it.
+    static func wheels(in size: CGSize) -> CGRect {
+        let scale = size.height / 900
+        // The window of the lying tape, where it sits in the deck, stood on its end.
+        let window = CGRect(x: 170, y: 200, width: 161, height: 500)
+        return CGRect(
+            x: window.minX * scale, y: window.minY * scale, width: window.width * scale, height: window.height * scale
+        ).insetBy(dx: -14, dy: -10)
+    }
+
+    /// A finger that was meant to tap seldom stays put.
+    static func isTap(_ move: CGSize, lasting time: TimeInterval) -> Bool {
+        time < flick && max(abs(move.width), abs(move.height)) < 18
     }
 }

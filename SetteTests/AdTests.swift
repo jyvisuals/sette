@@ -129,13 +129,13 @@ final class AdTests: XCTestCase {
     }
 
     func testTheStatedLengthSettlesUnclearEnds() throws {
-        let found = try splices(ad(97) + ad(60) + ad(1200) + ad(9))
+        let found = try splices(ad(97) + ad(57) + ad(1200) + ad(9))
         XCTAssertEqual(found.roles(), [.unsure, .unsure, .show, .unsure])
         // The long piece is the whole show.
         XCTAssertEqual(found.roles(stated: 1200), [.ad, .ad, .show, .ad])
         // A cold open makes up the difference.
         XCTAssertEqual(found.roles(stated: 1297), [.show, .ad, .show, .ad])
-        check(found.breaks(stated: 1297), [(97, 157), (1357, 1366)])
+        check(found.breaks(stated: 1297), [(97, 154), (1354, 1363)])
         // Nothing adds up, so nothing gets skipped.
         XCTAssertEqual(found.breaks(stated: 1250), [])
     }
@@ -146,6 +146,64 @@ final class AdTests: XCTestCase {
         XCTAssertEqual(found.breaks(stated: 1000), [])
         // The same file, when the feed says the long pieces are all there is.
         check(found.breaks(stated: 800), [(240, 350), (610, 700)])
+    }
+
+    func testAFileAsLongAsTheShowHasNothingAdded() throws {
+        // A cold open and a closing that were made with other settings.
+        let data = ad(75, flags: 0) + ad(1800) + ad(40, flags: 0)
+        check(try splices(data).breaks(), [(0, 75), (1875, 1915)])
+        XCTAssertEqual(try splices(data).breaks(stated: 1915), [])
+        check(try splices(data).breaks(stated: 1800), [(0, 75), (1875, 1915)])
+        // The same answer before the end of it is here.
+        let part = try splices(ad(75, flags: 0) + ad(200))
+        XCTAssertEqual(part.length(of: 1915 * 16_000, read: 275 * 16_000), 1915, accuracy: 1)
+    }
+
+    func testPiecesAsLongAsAirtimeAreAds() throws {
+        // The feed’s length fits neither way.
+        let found = try splices(ad(2119) + ad(30))
+        XCTAssertEqual(found.roles(stated: 2136), [.show, .ad])
+        let findings = found.findings(stated: 2136)
+        check(findings.ads, [(2119, 2149)])
+        XCTAssertGreaterThan(findings.trusted, 2119)
+        XCTAssertEqual(try splices(ad(1200) + ad(38)).roles(), [.show, .unsure])
+    }
+
+    func testTimesInTheNotesAreOnlyTrustedWhenNothingIsHidden() throws {
+        XCTAssertEqual(try splices(ad(1845)).findings(stated: 1800).trusted, 0)
+        XCTAssertEqual(try splices(ad(1800)).findings(stated: 1800).trusted, 1800, accuracy: 0.1)
+        // No telling whether the first piece belongs to the show.
+        XCTAssertEqual(try splices(ad(97) + ad(1200)).findings(stated: 1250).trusted, 0)
+        XCTAssertEqual(try splices(ad(1800)).findings().trusted, 0)
+        var show = Encoder()
+        let data = show.frames(300) + ad(30) + show.frames(200)
+        XCTAssertEqual(try splices(data).findings(whole: false, stated: 1800).trusted, 530, accuracy: 0.5)
+    }
+
+    func testSponsorsInTheNotes() {
+        let notes = """
+            <p>Timestamps</p><p>(00:00:00) Fascia<br>(00:01:33) Fascial Network<br>(00:07:00) Sponsors: David &amp; LMNT<br>
+            (00:09:28) Fascia Anatomy</p><p>(00:24:21) Sponsor: AG1</p><p>(00:25:50) Tool: Stretch</p>
+            <p>(01:53:04) Zero-Cost Support, YouTube, Sponsors</p>
+            """
+        XCTAssertEqual(HostReads.breaks(in: notes), [AdBreak(start: 420, end: 568), AdBreak(start: 1461, end: 1550)])
+        XCTAssertEqual(
+            HostReads.breaks(in: "Who gets it [2:00];\nSponsors [9:30];\nWhat helps [11:00]"),
+            [AdBreak(start: 570, end: 660)])
+        XCTAssertEqual(HostReads.breaks(in: "We talk about ads at 3:00. Back at 10:30."), [])
+        for label in ["Sponsor: AG1", "SPONSORS: Helix", "Ad break", "Ads", "A word from our sponsors", "Today’s sponsor: Ritual"] {
+            XCTAssertTrue(HostReads.isAd(label), label)
+        }
+        for label in ["Sponsors of terror", "Ads are everywhere", "Addiction", "How sponsors changed sport", "Ad hoc plans"] {
+            XCTAssertFalse(HostReads.isAd(label), label)
+        }
+    }
+
+    func testOnlyMP3sAreCopied() {
+        XCTAssertFalse(EpisodeCopy.couldBeMP3(Data([0, 0, 0, 32] + Array("ftypM4A ".utf8) + [0, 0, 0, 0])))
+        XCTAssertFalse(EpisodeCopy.couldBeMP3(Data([0xFF, 0xF1] + [UInt8](repeating: 0x50, count: 14))))
+        XCTAssertTrue(EpisodeCopy.couldBeMP3(Data(Array("ID3".utf8) + [UInt8](repeating: 0, count: 13))))
+        XCTAssertTrue(EpisodeCopy.couldBeMP3(ad(1).prefix(16)))
     }
 
     func testFileThatIsStillArriving() throws {
