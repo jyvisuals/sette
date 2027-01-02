@@ -817,11 +817,11 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(Hub.opening(CGSize(width: 1.3, height: 0)).boundingRect.width > 20)
         // Seated, the face has no holes in it.
         let face = CGRect(x: 0, y: 0, width: 800, height: 505)
-        let hole = CGPoint(x: 228.5, y: 247.5)
-        XCTAssertTrue(TapeHoles(open: false, lean: .zero).path(in: face).contains(hole, eoFill: true))
-        XCTAssertFalse(TapeHoles(open: true, lean: .zero).path(in: face).contains(hole, eoFill: true))
-        XCTAssertFalse(
-            TapeHoles(open: true, lean: .zero).path(in: face).contains(CGPoint(x: 571.5, y: 247.5), eoFill: true))
+        // Not in the very middle, or a line through it meets the ends of both curves.
+        for hole in [CGPoint(x: 228.5, y: 244), CGPoint(x: 571.5, y: 244)] {
+            XCTAssertTrue(TapeHoles(open: false, lean: .zero).path(in: face).contains(hole, eoFill: true))
+            XCTAssertFalse(TapeHoles(open: true, lean: .zero).path(in: face).contains(hole, eoFill: true))
+        }
     }
 
     /// The picture on the lock screen: its reels turn, and it ends the way it began.
