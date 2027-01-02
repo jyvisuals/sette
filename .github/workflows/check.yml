@@ -23,6 +23,12 @@ jobs:
         run: |
           set -o pipefail
           ONLY=$(git log -1 --format=%B | grep -oE 'only:[A-Za-z/]+' | sed 's#only:#-only-testing:#' | tr '\n' ' '); echo "ONLY $ONLY"
+          if git log -1 --format=%B | grep -q '^film'; then
+            export TEST_RUNNER_FILM=1; xcrun simctl boot "$SIM" || true; xcrun simctl bootstatus "$SIM" -b > /dev/null
+            xcrun simctl io "$SIM" recordVideo --codec=h264 --force film.mp4 2> film.log & REC=$!
+            for i in $(seq 60); do grep -q "Recording started" film.log && break; sleep 0.25; done
+            python3 -c 'import time;print(time.time())' > film.start; trap 'kill -INT $REC; wait $REC || true' EXIT
+          fi
           xcodebuild test-without-building $ONLY -project Sette.xcodeproj -scheme Sette -destination "id=$SIM" -derivedDataPath dd -retry-tests-on-failure -test-iterations 3 -resultBundlePath r.xcresult 2>&1 | tee test.log | grep -E "error:|small tape|Test Case.*(passed|failed)|Executed|TEST"
       - name: What failing tests did
         if: always()
@@ -50,6 +56,61 @@ jobs:
                   b=base64.b64encode(open('small.jpg','rb').read()).decode()
                   for i in range(0,len(b),4000): print('PIC',name,i//4000,b[i:i+4000])
           PY
+      - name: Film
+        if: always()
+        run: |
+          test -f film.mp4 || exit 0
+          cat film.log; ls -la film.mp4; cat > /tmp/film.swift <<'SWIFT'
+          import AVFoundation
+          import AppKit
+          let start = Double(try! String(contentsOfFile: "film.start", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))!
+          let log = try! String(contentsOfFile: "test.log", encoding: .utf8)
+          let maker = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: "film.mp4")))
+          maker.requestedTimeToleranceBefore = .zero
+          maker.requestedTimeToleranceAfter = .zero
+          maker.maximumSize = CGSize(width: 300, height: 660)
+          func thumb(_ image: CGImage) -> [UInt8] {
+              var bytes = [UInt8](repeating: 0, count: 40 * 88)
+              let context = CGContext(
+                  data: &bytes, width: 40, height: 88, bitsPerComponent: 8, bytesPerRow: 40, space: CGColorSpaceCreateDeviceGray(),
+                  bitmapInfo: 0)!
+              context.draw(image, in: CGRect(x: 0, y: 0, width: 40, height: 88))
+              return bytes
+          }
+          for line in log.split(separator: "\n") where line.contains("small tape film ") {
+              let words = line.components(separatedBy: "small tape film ")[1].split(separator: " ")
+              guard words.count >= 3, let at = Double(words[1]), let length = Double(words[2]) else { continue }
+              var frames: [(CGImage, Double)] = []
+              var last: [UInt8]?
+              var t = at - start
+              let end = t + length
+              while t < end {
+                  if let image = try? maker.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil) {
+                      let small = thumb(image)
+                      let change = last.map { zip($0, small).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } } ?? .max
+                      if change > 1800 { frames.append((image, t - at + start)); last = small }
+                  }
+                  t += 1.0 / 30
+              }
+              while frames.count > 24 { frames = frames.enumerated().filter { $0.offset % 2 == 0 || $0.offset == frames.count - 1 }.map(\.element) }
+              guard let first = frames.first?.0 else { print("FILM", words[0], "nothing"); continue }
+              let columns = 8, rows = (frames.count + 7) / 8
+              let w = first.width, h = first.height
+              let sheet = CGContext(
+                  data: nil, width: columns * w, height: rows * h, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+              for (index, frame) in frames.enumerated() {
+                  sheet.draw(frame.0, in: CGRect(x: index % columns * w, y: (rows - 1 - index / columns) * h, width: w, height: h))
+              }
+              print("FILM", words[0], frames.map { String(format: "%.2f", $0.1) }.joined(separator: " "))
+              let data = NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .jpeg, properties: [.compressionFactor: 0.5])!
+              let text = Array(data.base64EncodedString())
+              for (part, from) in stride(from: 0, to: text.count, by: 4000).enumerated() {
+                  print("PIC film-\(words[0])", part, String(text[from..<min(from + 4000, text.count)]))
+              }
+          }
+          SWIFT
+          swift /tmp/film.swift
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }

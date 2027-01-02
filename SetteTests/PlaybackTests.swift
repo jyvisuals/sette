@@ -709,6 +709,32 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(deck.playing)
     }
 
+    /// Straight on, the cogs look as they always did. At an angle they’re holes with walls and teeth.
+    @MainActor func testTheCogsHaveDepth() throws {
+        let show = Podcast(id: "lines", title: "Sounding Lines", coverColor: "#1A6B66")
+        let item = Episode(
+            id: "night", showID: "lines", title: "A night aboard the last lightship", published: 1, duration: 2400,
+            position: 800)
+        let tape = LoadedTape(episode: item, show: show, image: nil, progress: 0.33, fill: nil)
+        XCTAssertEqual(TapeBox.lean(at: 0), .zero)
+        // Turned to the right, what lies deeper slides along the short side of the tape as it was drawn.
+        XCTAssertEqual(TapeBox.lean(at: 30).width, 0, accuracy: 0.001)
+        XCTAssertEqual(abs(TapeBox.lean(at: 30).height), tan(.pi / 6), accuracy: 0.001)
+        let row = HStack(spacing: 24) {
+            ForEach([0.0, 22, 44, 62], id: \.self) { angle in
+                TurningTape(tape: tape, playing: false, angle: angle, height: 620) { Color.clear }
+                    .frame(width: 620 * 505 / 800, height: 620)
+            }
+        }
+        .padding(30).background(Color(hex: "#1D1A22"))
+        let renderer = ImageRenderer(content: row)
+        renderer.scale = 1.5
+        let picture = XCTAttachment(image: try XCTUnwrap(renderer.uiImage))
+        picture.name = "Cogs"
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     /// The picture on the lock screen: its reels turn, and it ends the way it began.
     @MainActor func testThePosterTurnsAndComesAround() async throws {
         let setup = UIGraphicsImageRendererFormat()

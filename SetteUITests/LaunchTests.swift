@@ -177,10 +177,14 @@ import XCTest
         image("Keeper")
         XCTAssertTrue(app.staticTexts["Keeping After the Storm"].waitForExistence(timeout: 3))
         // The tape lies under it, and XCTest would rather have that.
+        image("Before undo")
         button("Undo").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        image("After undo")
         // Without an answer, the Feed asks.
         Thread.sleep(forTimeInterval: 2.5)
         button("transport.Eject").tap()
+        Thread.sleep(forTimeInterval: 1)
+        image("Feed after undo")
         button("feed.keep").tap()
         XCTAssertTrue(app.staticTexts["Keeping After the Storm"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["feed.keep"].exists)
@@ -190,8 +194,55 @@ import XCTest
         XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 5))
     }
 
+    /// Only when it’s being filmed. The film is cut where these lines say.
+    func testTheMovesForTheFilm() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["FILM"] != nil)
+        func film(_ name: String, _ length: Double = 3) {
+            print("small tape film", name, Date.now.timeIntervalSince1970, length)
+        }
+        launch("-openTapeCase", "YES")
+        let row = button("play.case")
+        row.tap()
+        let tape = button("player.tape")
+        Thread.sleep(forTimeInterval: 3)
+        film("turns-over")
+        tape.swipeRight()
+        Thread.sleep(forTimeInterval: 1.5)
+        film("turns-back")
+        app.scrollViews["player.notes.scroll"].swipeRight()
+        Thread.sleep(forTimeInterval: 1.5)
+        func down() {
+            let start = tape.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.3))
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 260)), withVelocity: .default,
+                thenHoldForDuration: 0)
+            XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        }
+        film("down")
+        down()
+        Thread.sleep(forTimeInterval: 1)
+        film("up-from-the-bar")
+        button("mini.open").tap()
+        XCTAssertTrue(tape.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        down()
+        Thread.sleep(forTimeInterval: 1)
+        film("same-row")
+        row.tap()
+        XCTAssertTrue(tape.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1.5)
+        film("eject", 4)
+        button("transport.Eject").tap()
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        film("out-of-its-case", 4)
+        row.tap()
+        XCTAssertTrue(tape.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+    }
+
     func testPicturesOfTheRecorderOnItsWay() {
-        for place in ["0.93", "0.8", "0.45", "0.1", "-0.3"] {
+        for place in ["0.97", "0.85", "0.65", "0.4", "0.15", "-0.3"] {
             launch("-recorder", place)
             XCTAssertTrue(app.staticTexts["Keep going"].firstMatch.waitForExistence(timeout: 8))
             Thread.sleep(forTimeInterval: 0.5)
