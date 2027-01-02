@@ -676,7 +676,7 @@ final class PlaybackTests: XCTestCase {
         let stacked = try await XCTUnwrapAsync(await CassettePrint.slide(name))
         XCTAssertLessThan(stacked, 0.5)
         let low = cover(
-            busy: true, paper: .gray, [("FIELDNOTES", 84, 450)], band: CGRect(x: 0, y: 420, width: 600, height: 180))
+            busy: true, paper: .gray, [("NOTES", 150, 430)], band: CGRect(x: 0, y: 420, width: 600, height: 180))
         let words = try await XCTUnwrapAsync(await CassettePrint.slide(low))
         XCTAssertGreaterThan(words, 0.5)
         let plain = cover(busy: false, paper: .white, [("Small words", 60, 90)])
