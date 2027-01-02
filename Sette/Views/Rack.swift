@@ -11,6 +11,8 @@ struct RackMove: Identifiable {
     let spine: UIView
     /// What it leaves behind: the rack above and below it, or the page.
     let pages: [UIView]
+    /// Of the whole screen, which is how large those pictures are.
+    let screen: CGSize
     let opens: Bool
 }
 
@@ -37,7 +39,7 @@ extension TapeSource {
             mask.frame = part
             page.layer.mask = mask
         }
-        return RackMove(show: show, slot: slot, spine: spine, pages: [above, below], opens: true)
+        return RackMove(show: show, slot: slot, spine: spine, pages: [above, below], screen: size, opens: true)
     }
 }
 
@@ -45,11 +47,11 @@ extension TapeSource {
     /// The way back, from the page that is on the screen now. Its cover has left the page already.
     func back(from landing: CGRect) -> RackMove? {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        guard let page = window?.snapshotView(afterScreenUpdates: false) else { return nil }
+        guard let window, let page = window.snapshotView(afterScreenUpdates: false) else { return nil }
         let gap = UIView(frame: landing.insetBy(dx: -3, dy: -3))
         gap.backgroundColor = UIColor(Color.backgroundInk)
         page.addSubview(gap)
-        return RackMove(show: show, slot: slot, spine: spine, pages: [page], opens: false)
+        return RackMove(show: show, slot: slot, spine: spine, pages: [page], screen: window.bounds.size, opens: false)
     }
 }
 
@@ -161,8 +163,7 @@ private struct RackScene: View, Animatable {
 
     /// As large as the whole screen. This only reaches down to the recorder, and squeezing one would stretch it.
     private func page(_ index: Int) -> some View {
-        let view = move.pages[index]
-        return Snapshot(view: view).frame(width: view.bounds.width, height: view.bounds.height)
+        Snapshot(view: move.pages[index]).frame(width: move.screen.width, height: move.screen.height)
             .offset(x: -origin.x, y: -origin.y)
     }
 }

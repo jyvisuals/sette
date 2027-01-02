@@ -146,7 +146,9 @@ private struct PosterScene: View {
                 }
                 ZStack(alignment: .topLeading) {
                     if !over { DeckBay() }
-                    face.offset(x: 55.2 * height / 900, y: 33 * height / 900)
+                    // Its long edge runs on behind the chrome.
+                    face.frame(height: 482 * height / 900, alignment: .top).clipped()
+                        .offset(x: 55.2 * height / 900, y: 33 * height / 900)
                     if over { DeckWindow(open: 0) }
                 }
                 .frame(width: height, height: height * 528 / 900)
