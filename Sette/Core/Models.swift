@@ -28,6 +28,8 @@ struct Podcast: Identifiable, Hashable, Codable, Sendable {
     var intro = 0
     var lastPublished: TimeInterval = 0
     var trial = Trial.none
+    /// When its feed last answered.
+    var refreshed: TimeInterval = 0
     var stats = ListeningStats()
 
     var shortName: String {

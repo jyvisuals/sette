@@ -27,7 +27,7 @@ actor Library {
 
     private static let showColumns = """
         id, title, author, category, color, background, feed, artwork, subscribed, added,
-        favorite, deep, rank, speed, intro, latest, coverColor, trial
+        favorite, deep, rank, speed, intro, latest, coverColor, trial, refreshed
         """
     static let episodeColumns = """
         id, show, title, published, duration, position, played, completed, archived, removed, sample,
@@ -40,7 +40,8 @@ actor Library {
             color: row.string(4), background: row.string(5), coverColor: row.string(16), feed: row.string(6), artwork: row.string(7),
             subscribed: row.bool(8), added: row.double(9), favorite: row.bool(10), deep: row.bool(11),
             rank: row.isNull(12) ? nil : row.int(12), speed: row.double(13), intro: row.int(14),
-            lastPublished: row.double(15), trial: Trial(rawValue: row.int(17)) ?? .none)
+            lastPublished: row.double(15), trial: Trial(rawValue: row.int(17)) ?? .none,
+            refreshed: row.double(18))
     }
 
     static func readEpisode(_ row: Database.Row) -> Episode {

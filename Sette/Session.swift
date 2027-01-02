@@ -661,22 +661,35 @@ final class Session {
         }
         var new = 0
         var failed = 0
-        for start in stride(from: 0, to: sources.count, by: 4) {
-            guard !Task.isCancelled else { break }
-            let end = min(sources.count, start + 4)
-            refreshStatus = "Refreshing \(end) of \(sources.count)"
-            let outcomes = await withTaskGroup(of: Int?.self, returning: [Int?].self) { group in
-                for show in sources[start..<end] {
-                    group.addTask { [library] in try? await library.refresh(show) }
+        var unseen = 0
+        var shown = Date.now
+        refreshStatus = "Refreshing 1 of \(sources.count)"
+        // A few at a time. One slow publisher doesn’t hold up the others.
+        await withTaskGroup(of: Int?.self) { group in
+            var asked = min(6, sources.count)
+            for show in sources.prefix(asked) { group.addTask { [library] in try? await library.refresh(show) } }
+            var answered = 0
+            while let outcome = await group.next() {
+                answered += 1
+                if let outcome {
+                    new += outcome
+                    unseen += outcome
+                } else {
+                    failed += 1
                 }
-                var counts: [Int?] = []
-                for await n in group { counts.append(n) }
-                return counts
+                refreshStatus = "Refreshing \(min(sources.count, answered + 1)) of \(sources.count)"
+                if unseen > 0, Date.now.timeIntervalSince(shown) > 2 {
+                    await reload()
+                    unseen = 0
+                    shown = .now
+                }
+                guard !Task.isCancelled, asked < sources.count else { continue }
+                let show = sources[asked]
+                asked += 1
+                group.addTask { [library] in try? await library.refresh(show) }
             }
-            new += outcomes.compactMap { $0 }.reduce(0, +)
-            failed += outcomes.filter { $0 == nil }.count
         }
-        if new > 0 || !quietRefresh { await reload() }
+        if unseen > 0 || failed < sources.count || !quietRefresh { await reload() }
         let reached = failed < sources.count && !Task.isCancelled
         guard !quietRefresh else { return reached }
         if failed == sources.count {
@@ -706,6 +719,22 @@ final class Session {
                 await self?.reload()
             }
         }
+    }
+
+    /// Says so when a show’s feed has been quiet while others did answer.
+    func silence(of show: Podcast) -> String? {
+        let now = Date.now.timeIntervalSince1970
+        guard !show.feed.isEmpty, show.subscribed, !offline, !offlineFixture else { return nil }
+        let checked = UserDefaults.standard.double(
+            forKey: show.asleep(at: now) ? "lastFullRefresh" : "lastAutoRefresh")
+        guard show.refreshed > 0 else {
+            return checked - show.added > 2 * .day ? "Its feed hasn’t answered yet" : nil
+        }
+        guard checked - show.refreshed > 1.5 * .day else { return nil }
+        let date = Date(timeIntervalSince1970: show.refreshed)
+        let style = Date.FormatStyle.dateTime.month(.wide).day()
+        let old = now - show.refreshed > 300 * .day
+        return "No answer since " + date.formatted(old ? style.year() : style)
     }
 
     /// Shows worth checking often: everything the listener still plays.

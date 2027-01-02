@@ -466,6 +466,20 @@ struct ShowView: View {
                         }
                         Spacer(minLength: 2)
                     }.padding(.horizontal, 4).padding(.bottom, 10).accessibilityIdentifier("show.header")
+                    if let silence = model.silence(of: show) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.footnote)
+                            Text(silence).font(.footnote.weight(.semibold))
+                            Spacer(minLength: 4)
+                            Button("Try again") { Task { await model.refresh([show]) } }
+                                .font(.footnote.bold()).frame(minHeight: 44).disabled(model.refreshing)
+                        }
+                        .foregroundStyle(Color.cream)
+                        .padding(.horizontal, 13)
+                        .background(Color.shell, in: RoundedRectangle(cornerRadius: 9))
+                        .padding(.bottom, 8)
+                        .accessibilityIdentifier("show.silence")
+                    }
                     if show.feed.isEmpty {
                         Button("Link an RSS feed", systemImage: "link") {
                             model.linkingShow = show

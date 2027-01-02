@@ -13,9 +13,9 @@ final class Signal: @unchecked Sendable {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
             let on = path.status == .satisfied
-            let heard = lock.withLock {
-                now = (on, on && !path.isExpensive && !path.isConstrained)
-                return listener
+            let heard = self.lock.withLock {
+                self.now = (on, on && !path.isExpensive && !path.isConstrained)
+                return self.listener
             }
             heard?()
         }
