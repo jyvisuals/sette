@@ -176,9 +176,10 @@ struct TapeStroke {
         ).insetBy(dx: -14, dy: -10)
     }
 
-    /// A clear stroke up or down, which puts the player away.
-    static func leaves(_ move: CGSize) -> Bool {
-        abs(move.height) > 44 && abs(move.height) > abs(move.width) * 1.5
+    /// A clear stroke up or down, or a quick one, puts the player away.
+    static func leaves(_ move: CGSize, flung: CGSize = .zero) -> Bool {
+        guard abs(move.height) > abs(move.width) else { return false }
+        return abs(move.height) > 96 || (abs(flung.height) > 230 && flung.height * move.height > 0)
     }
 
     /// A finger that was meant to tap seldom stays put.

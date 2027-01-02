@@ -373,10 +373,12 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(TapeStroke.isTap(CGSize(width: 3, height: 14), lasting: 0.1))
         XCTAssertFalse(TapeStroke.isTap(CGSize(width: 3, height: 14), lasting: 0.5))
         XCTAssertFalse(TapeStroke.isTap(down, lasting: 0.1))
-        XCTAssertTrue(TapeStroke.leaves(down))
-        XCTAssertTrue(TapeStroke.leaves(CGSize(width: 5, height: -80)))
-        XCTAssertFalse(TapeStroke.leaves(across))
-        XCTAssertFalse(TapeStroke.leaves(CGSize(width: 70, height: 80)))
+        // Far enough or fast enough puts the player away.
+        XCTAssertFalse(TapeStroke.leaves(down))
+        XCTAssertTrue(TapeStroke.leaves(down, flung: CGSize(width: 10, height: 300)))
+        XCTAssertFalse(TapeStroke.leaves(down, flung: CGSize(width: 10, height: -300)))
+        XCTAssertTrue(TapeStroke.leaves(CGSize(width: 5, height: -120)))
+        XCTAssertFalse(TapeStroke.leaves(across, flung: CGSize(width: -300, height: 40)))
     }
 
     func testTheCatchGivesWayAtOnePoint() {

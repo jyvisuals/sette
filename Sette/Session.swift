@@ -47,6 +47,7 @@ final class Session {
     var path: [Destination] = []
     var playerPath: [Destination] = []
     var playerVisible = false
+    let lift = RecorderLift()
     var showImporter = false
     var addingShow = false
     var linkingShow: Podcast?
@@ -248,11 +249,9 @@ final class Session {
     }
 
     var returning: LoadedTape?
-    var stowedID: String?
 
     func eject(returning tape: LoadedTape? = nil) {
         returning = tape
-        stowedID = nil
         playerPath = []
         path = []
         page = .feed
@@ -267,6 +266,16 @@ final class Session {
         page = .feed
         showsMode = false
         playerVisible = false
+    }
+
+    /// A finger let go of the open recorder. Far or fast enough, and it goes; otherwise it falls back into place.
+    func letGo(_ move: CGSize, flung: CGSize) {
+        if TapeStroke.leaves(move, flung: flung) {
+            lift.upward = move.height < 0
+            showFeed()
+        } else {
+            lift.fallBack()
+        }
     }
 
     @ObservationIgnored var pickup: CasePickup?

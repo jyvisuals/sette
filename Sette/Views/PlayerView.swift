@@ -29,6 +29,9 @@ struct PlayerView: View {
     /// This drag has turned the tape over already.
     @State private var turnedOver = false
     @GestureState private var dragging = false
+    /// A finger on the recorder itself, and whether it set off up or down.
+    @GestureState private var moving = false
+    @State private var upright: Bool?
 
     private var deck: Deck { model.deck }
     private var elapsed: Double { preview ?? deck.position }
@@ -66,6 +69,12 @@ struct PlayerView: View {
                 .onChange(of: dragging) { _, active in
                     if !active && stroke != nil { clearStroke() }
                 }
+                .onChange(of: moving) { _, active in
+                    guard !active else { return }
+                    upright = nil
+                    if model.playerVisible { model.lift.fallBack() }
+                }
+                .accessibilityAction(.escape) { model.showFeed() }
                 .onDisappear { clearStroke() }
                 .task(id: cycle?.start) {
                     guard let cycle else { return }
@@ -155,6 +164,7 @@ struct PlayerView: View {
                 )
                 .padding(.horizontal, 18)
                 .offset(x: dx)
+                .simultaneousGesture(away)
                 // The key’s independent latch animation would interpolate from
                 // its resting position across the list on the very first frame.
                 .transaction { if shot != nil { $0.disablesAnimations = true } }
@@ -204,10 +214,22 @@ struct PlayerView: View {
         .foregroundStyle(Color.cream)
         .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
         .contentShape(Rectangle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 16, coordinateSpace: .global).onEnded { drag in
-                if TapeStroke.leaves(drag.translation) { model.showFeed() }
-            })
+        .simultaneousGesture(away)
+    }
+
+    /// Up or down takes the whole recorder along, back to the Feed.
+    private var away: some Gesture {
+        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+            .updating($moving) { _, state, _ in state = true }
+            .onChanged { value in
+                guard cycle == nil, landing == nil, model.playerVisible else { return }
+                let move = value.translation
+                if upright == nil { upright = abs(move.height) > abs(move.width) * 1.3 }
+                if upright == true { model.lift.follow(move.height) }
+            }
+            .onEnded { value in
+                if upright == true { model.letGo(value.translation, flung: value.predictedEndTranslation) }
+            }
     }
 
     /// The time you are winding to.
@@ -269,6 +291,7 @@ struct PlayerView: View {
             let width = height * 528 / 900
             let pickup = shot.map { TapeHinge.Pickup(scene: $0, pose: $0.placement(in: geo.frame(in: .global))) }
             ZStack {
+                Color.clear.contentShape(Rectangle()).gesture(away)
                 if let pickup {
                     OpenCase(tape: tape, pose: pickup.pose, scene: pickup.scene, front: false)
                 }
@@ -281,6 +304,8 @@ struct PlayerView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            // With no row to go back to, the case ends up in the bar’s window.
+            .opacity(landing?.printed == false ? min(1, (shot?.elapsed ?? 1) / 0.3) : 1)
         }
         .zIndex(1)
     }
@@ -288,6 +313,7 @@ struct PlayerView: View {
     /// The deck is drawn lying down. Stand it on its end.
     private func surface(_ tape: LoadedTape, width: CGFloat, height: CGFloat, pickup: TapeHinge.Pickup?) -> some View {
         let running = landing == nil && deck.playing && !deck.waiting && preview == nil
+        let wheels = TapeStroke.wheels(in: CGSize(width: width, height: height))
         return CassetteDeck(
             tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup, trial: trial, pulled: pulled
         )
@@ -298,7 +324,14 @@ struct PlayerView: View {
             .onTapGesture {
                 if cycle == nil && stroke == nil && !turning { tapPlay() }
             }
-            .gesture(tapeGesture(tape, size: CGSize(width: width, height: height)))
+            .gesture(tapeGesture(tape, height: height, winds: false))
+            .overlay(alignment: .topLeading) {
+                // Only a hand on the wheels winds.
+                Color.clear.contentShape(Rectangle())
+                    .frame(width: wheels.width, height: wheels.height)
+                    .offset(x: wheels.minX, y: wheels.minY)
+                    .gesture(tapeGesture(tape, height: height, winds: true))
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(tape.show.title), \(tape.episode.displayTitle)")
             .accessibilityValue(timeLabel)
@@ -313,7 +346,6 @@ struct PlayerView: View {
             .accessibilityAction(named: "Show notes") { show(notes: true) }
             .accessibilityAction(named: "Open show") { model.navigate(.show(tape.show.id)) }
             .accessibilityAction(named: "Back to Feed") { model.showFeed() }
-            .accessibilityAction(.escape) { model.showFeed() }
     }
 
     private func tapPlay() {
@@ -562,30 +594,36 @@ struct PlayerView: View {
 
     private func clearStroke() {
         if stroke?.axis == .change, stroke?.spent != true { fallBack() }
+        if stroke?.axis == .seek, stroke?.winds == false, model.playerVisible { model.lift.fallBack() }
         stroke = nil
         preview = nil
         deck.letGo()
         DeckSounds.shared.wind(false)
     }
 
-    private func tapeGesture(_ tape: LoadedTape, size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+    /// Measured on the screen, because the recorder can move along with the finger.
+    private func tapeGesture(_ tape: LoadedTape, height: CGFloat, winds: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
                 guard cycle == nil, !notes, stroke != nil || !turning else { return }
                 let now = value.time.timeIntervalSinceReferenceDate
                 var motion = stroke ?? TapeStroke(delta: value.translation, start: now, position: deck.position)
-                if stroke == nil { motion.winds = TapeStroke.wheels(in: size).contains(value.startLocation) }
+                if stroke == nil { motion.winds = winds }
                 stroke = motion
                 guard !motion.spent else { return }
                 if motion.axis == .change {
                     pull(value.translation.width, from: tape)
                     return
                 }
-                guard motion.winds, deck.duration > 0, now - motion.start > 0.10 else { return }
+                guard motion.winds else {
+                    model.lift.follow(value.translation.height)
+                    return
+                }
+                guard deck.duration > 0, now - motion.start > 0.10 else { return }
                 deck.hold()
                 preview = motion.seek(
-                    distance: value.translation.height, span: size.height, duration: deck.duration, end: now)
+                    distance: value.translation.height, span: height, duration: deck.duration, end: now)
                 // Wait until it can’t be a flick any more.
                 if now - motion.start > TapeStroke.flick { DeckSounds.shared.wind(true) }
             }
@@ -601,11 +639,11 @@ struct PlayerView: View {
                     }
                     deck.seek(
                         to: stroke.seek(
-                            distance: move.height, span: size.height, duration: deck.duration,
+                            distance: move.height, span: height, duration: deck.duration,
                             end: value.time.timeIntervalSinceReferenceDate))
-                } else if stroke.axis == .seek, !stroke.winds, TapeStroke.leaves(move) {
+                } else if stroke.axis == .seek, !stroke.winds {
                     // Up or down anywhere but on the wheels is back to the Feed.
-                    model.showFeed()
+                    model.letGo(move, flung: value.predictedEndTranslation)
                 }
             }
     }
@@ -661,7 +699,7 @@ private struct AcrossPan: ViewModifier {
     }
 }
 
-private struct Drain: View {
+struct Drain: View {
     @Environment(\.accessibilityReduceMotion) var reduced
     let show: Podcast
     let fraction: Double

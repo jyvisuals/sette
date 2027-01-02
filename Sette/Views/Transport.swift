@@ -82,7 +82,7 @@ struct MechanicalKeys: View {
 }
 
 /// A long key seen from above and in front. Pressing it tips the top away, so less of the ridged front shows.
-private struct KeyStyle: ButtonStyle {
+struct KeyStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) var reduce
     let size: CGSize
     let latched: Bool
@@ -173,90 +173,5 @@ private struct SkipMark: View {
             Text(ahead ? "30" : "15").font(.system(size: 12.5, weight: .heavy, design: .rounded))
         }
         .frame(width: 32, height: 32)
-    }
-}
-
-struct MiniPlayer: View {
-    @Environment(Session.self) private var model
-    @State private var clicks = 0
-    static let tapeWidth: CGFloat = 70
-
-    var body: some View {
-        let deck = model.deck
-        if let show = deck.show, let episode = deck.episode {
-            HStack(spacing: 10) {
-                Button {
-                    model.playerPath = []
-                    model.playerVisible = true
-                } label: {
-                    HStack(spacing: 11) {
-                        window(show, episode)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(show.title)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(show.tint.blended(with: .white, amount: 0.54))
-                                .lineLimit(1)
-                            Text(episode.displayTitle).font(.subheadline.bold()).lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            GeometryReader { geo in
-                                Capsule().fill(.white.opacity(0.14))
-                                Capsule().fill(show.tint).frame(width: geo.size.width * episode.fraction)
-                            }
-                            .frame(height: 3).padding(.top, 4)
-                        }
-                    }
-                    .frame(minHeight: 48).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open player, \(show.title), \(episode.displayTitle)")
-                .accessibilityValue("\(Int(episode.fraction * 100)) percent played")
-                .accessibilityIdentifier("mini.open")
-                Button {
-                    clicks += 1
-                    DeckSounds.shared.play(deck.playing ? .pause : .play)
-                    deck.toggle()
-                } label: {
-                    Image(systemName: deck.playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 17, weight: .bold))
-                        .offset(x: deck.playing ? 0 : 1)
-                }
-                .buttonStyle(KeyStyle(size: CGSize(width: 49, height: 46), latched: deck.playing))
-                .padding(3)
-                .background(Color(hex: "#080709"), in: RoundedRectangle(cornerRadius: 7))
-                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.18)) }
-                .sensoryFeedback(.impact(weight: .light), trigger: clicks) { _, _ in DeckFeel.enabled }
-                .accessibilityLabel(deck.playing ? "Pause" : "Play")
-                .accessibilityIdentifier("mini.toggle")
-            }
-            .padding(6)
-            .background {
-                RoundedRectangle(cornerRadius: 13)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: "#353239"), Color(hex: "#19171D")],
-                            startPoint: .top, endPoint: .bottom)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 13)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.29), .white.opacity(0.06)],
-                                    startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                    }
-            }
-            .padding(.horizontal, 10).padding(.bottom, 6).padding(.top, 4)
-        }
-    }
-
-    private func window(_ show: Podcast, _ episode: Episode) -> some View {
-        HorizontalCase(show: show, episode: episode, width: Self.tapeWidth)
-            .opacity(model.returning != nil && model.stowedID == episode.id ? 0 : 1)
-            .anchorPreference(key: CaseTargets.self, value: .bounds) { bounds in
-                model.returning == nil ? .init() : .init(mini: bounds)
-            }
-            .padding(.horizontal, 5).padding(.vertical, 2)
-            .background(.black, in: RoundedRectangle(cornerRadius: 6))
-            .overlay { DeckWindow(open: 0) }
-            .accessibilityHidden(true)
     }
 }

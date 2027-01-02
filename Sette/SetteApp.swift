@@ -66,6 +66,7 @@ struct SetteApp: App {
 struct RootView: View {
     @Environment(Session.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var barTop: CGFloat = 700
 
     var body: some View {
         @Bindable var model = model
@@ -93,13 +94,19 @@ struct RootView: View {
                 }
             }
             .overlay(alignment: .bottom) { FeedbackView() }
-            if model.deck.currentID != nil { MiniPlayer() }
-            TabStrip()
+            if model.deck.currentID != nil {
+                RecorderBar()
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { barTop = $0 }
+                    .zIndex(1)
+            }
+            TabStrip().zIndex(2)
         }
         .foregroundStyle(Color.paper)
         .background(Color.backgroundInk.ignoresSafeArea())
+        // There’s nothing to see behind a recorder that fills the screen.
+        .opacity(model.lift.resting ? 0 : 1)
         .allowsHitTesting(model.returning == nil)
-        .accessibilityHidden(model.returning != nil)
+        .accessibilityHidden(model.returning != nil || model.playerVisible)
         .overlayPreferenceValue(CaseTargets.self) { targets in
             if let tape = model.returning {
                 CaseReturn(tape: tape, targets: targets)
@@ -119,15 +126,22 @@ struct RootView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $model.playerVisible, onDismiss: { model.playerPath = [] }) {
-            NavigationStack(path: $model.playerPath) {
-                PlayerView()
-                    .toolbar(.hidden, for: .navigationBar)
-                    .navigationDestination(for: Destination.self) { DetailScreen(destination: $0) }
+        .overlay {
+            if model.lift.present { RecorderStage(bar: barTop).transition(.identity) }
+        }
+        .onChange(of: model.playerVisible, initial: true) { _, open in
+            if open {
+                model.lift.rise(atOnce: reduce || model.pickup != nil)
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+            } else if reduce || model.returning != nil {
+                // The case carries the tape back to the list, over a copy of the recorder.
+                model.lift.remove()
+            } else {
+                model.lift.leave()
             }
-            .foregroundStyle(Color.paper)
-            .tint(Color.cream)
-            .preferredColorScheme(.dark)
+        }
+        .onChange(of: model.lift.present) { _, present in
+            if !present { model.playerPath = [] }
         }
         .sheet(isPresented: $model.addingShow, onDismiss: { model.linkingShow = nil }) {
             AddShowView(linking: model.linkingShow)
@@ -155,7 +169,7 @@ struct RootView: View {
     }
 }
 
-private struct TabStrip: View {
+struct TabStrip: View {
     @Environment(Session.self) var model
     var body: some View {
         HStack(spacing: 0) {

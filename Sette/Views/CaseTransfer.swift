@@ -505,8 +505,7 @@ struct CaseReturn: View {
             let mini =
                 targets.mini.map { geo[$0] }
                 ?? CGRect(
-                    x: 21, y: geo.size.height - 117, width: MiniPlayer.tapeWidth,
-                    height: MiniPlayer.tapeWidth * CaseLid.aspect)
+                    x: 14, y: geo.size.height - 110, width: 104, height: 34)
             let destination = CaseTargets.destination(
                 row: targets.row.map { geo[$0] }, viewport: targets.viewport.map { geo[$0] } ?? .zero, mini: mini)
             PlayerView(
@@ -515,9 +514,6 @@ struct CaseReturn: View {
                     frame: destination.offsetBy(dx: origin.x, dy: origin.y), start: start,
                     printed: destination != mini)
             )
-            .onChange(of: destination == mini, initial: true) { _, inMini in
-                model.stowedID = inMini ? tape.episode.id : nil
-            }
         }
         .task {
             do {
