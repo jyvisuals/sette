@@ -41,7 +41,7 @@ extension TapeSource {
     }
 }
 
-extension RackMove {
+@MainActor extension RackMove {
     /// The way back, from the page that is on the screen now. Its cover has left the page already.
     func back(from landing: CGRect) -> RackMove? {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first

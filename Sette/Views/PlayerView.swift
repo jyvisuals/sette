@@ -894,7 +894,7 @@ private struct AcrossPan: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            content.gesture(CardPan(changed: changed, ended: { _ in ended() }))
+            content.gesture(CardPan(changed: changed, ended: { _, _ in ended() }))
         } else {
             content.simultaneousGesture(
                 DragGesture(minimumDistance: 20, coordinateSpace: .global)

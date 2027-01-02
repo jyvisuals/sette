@@ -1109,7 +1109,7 @@ final class Session {
 
     func skip(_ pick: Pick) {
         guard let index = picks.firstIndex(where: { $0.id == pick.id }), !taken.contains(pick.id) else { return }
-        withAnimation(Motion.travel) { _ = picks.remove(at: index) }
+        _ = withAnimation(Motion.travel) { picks.remove(at: index) }
         enqueue { try await $0.decide(pick, tryIt: false) }
         if path.last == .preview(pick.id) { path.removeLast() }
         notify("Skipped") { [weak self] in
@@ -1142,13 +1142,13 @@ final class Session {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.95))
             guard let self, taken.remove(pick.id) != nil else { return }
-            withAnimation(Motion.travel) { picks.removeAll { $0.id == pick.id } }
+            withAnimation(Motion.travel) { self.picks.removeAll { $0.id == pick.id } }
         }
         notify(place == .first ? "Playing next" : "Added to Next") { [weak self] in
             guard let self else { return }
-            if taken.remove(pick.id) == nil { picks.insert(pick, at: min(index, picks.count)) }
-            shelf.next = oldNext
-            enqueue {
+            if self.taken.remove(pick.id) == nil { self.picks.insert(pick, at: min(index, self.picks.count)) }
+            self.shelf.next = oldNext
+            self.enqueue {
                 try await $0.changeQueue(oldNext, legacy: legacy)
                 try await $0.decide(pick, tryIt: true, undo: true)
             }

@@ -17,12 +17,12 @@ struct Flight: Identifiable, Equatable {
 struct NextStack: View {
     @Environment(Session.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduced
-    static let peek: CGFloat = 13
-    static let width: CGFloat = 92
-    static let most = 8
+    nonisolated static let peek: CGFloat = 13
+    nonisolated static let width: CGFloat = 92
+    nonisolated static let most = 8
 
     /// The middle of one of them, and how crooked it stands. The one that plays next is on the left.
-    static func spot(_ index: Int, of count: Int, across width: CGFloat) -> (x: CGFloat, tilt: Double) {
+    nonisolated static func spot(_ index: Int, of count: Int, across width: CGFloat) -> (x: CGFloat, tilt: Double) {
         let room = width - 2 * 15 - Self.width
         let gap = min(Self.width * 0.94, room / CGFloat(max(1, min(count, most) - 1)))
         let x = 15 + Self.width / 2 + CGFloat(min(index, most - 1)) * gap
