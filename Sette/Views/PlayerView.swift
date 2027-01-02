@@ -338,14 +338,7 @@ struct PlayerView: View {
                     .offset(x: wheels.minX, y: wheels.minY)
                     .gesture(tapeGesture(tape, height: height, winds: true))
             }
-            .overlay(alignment: .topLeading) {
-                if let asking {
-                    KeepTab(
-                        spot: TapeHinge.tab(on: CGSize(width: width, height: height)), floor: height + 26,
-                        shell: TapeStyle.shell(tape.show), show: asking.title, snapped: snapped, keep: snapTab)
-                }
-            }
-            .accessibilityElement(children: asking == nil ? .ignore : .contain)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(tape.show.title), \(tape.episode.displayTitle)")
             .accessibilityValue(timeLabel)
             .accessibilityHint(deck.playing ? "Pause" : "Play")
@@ -359,6 +352,13 @@ struct PlayerView: View {
             .accessibilityAction(named: "Show notes") { show(notes: true) }
             .accessibilityAction(named: "Open show") { model.navigate(.show(tape.show.id)) }
             .accessibilityAction(named: "Back to Feed") { model.showFeed() }
+            .overlay(alignment: .topLeading) {
+                if let asking {
+                    KeepTab(
+                        spot: TapeHinge.tab(on: CGSize(width: width, height: height)), floor: height + 26,
+                        shell: TapeStyle.shell(tape.show), show: asking.title, snapped: snapped, keep: snapTab)
+                }
+            }
     }
 
     private func tapPlay() {
