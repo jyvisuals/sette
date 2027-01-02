@@ -57,7 +57,7 @@ struct MechanicalKeys: View {
             slot.fill(Color(hex: "#060507"))
             slot.inset(by: -1).stroke(.white.opacity(0.17), lineWidth: 1)
         }
-        .sensoryFeedback(.impact(weight: .medium, intensity: 0.55), trigger: clicks)
+        .sensoryFeedback(.impact(weight: .medium, intensity: 0.55), trigger: clicks) { _, _ in DeckFeel.enabled }
     }
 
     private func key<Label: View>(
@@ -74,7 +74,8 @@ struct MechanicalKeys: View {
         .buttonStyle(
             KeyStyle(
                 size: CGSize(width: width, height: height - 4),
-                latched: center && model.deck.playing && !changing))
+                latched: center && model.deck.playing && !changing)
+        )
         .accessibilityLabel(title)
         .accessibilityIdentifier(center ? "transport.play" : "transport." + title)
     }
@@ -177,44 +178,85 @@ private struct SkipMark: View {
 
 struct MiniPlayer: View {
     @Environment(Session.self) private var model
+    @State private var clicks = 0
+    static let tapeWidth: CGFloat = 70
+
     var body: some View {
         let deck = model.deck
         if let show = deck.show, let episode = deck.episode {
-            HStack(spacing: 9) {
+            HStack(spacing: 10) {
                 Button {
                     model.playerPath = []
                     model.playerVisible = true
                 } label: {
-                    HStack(spacing: 9) {
-                        TapeReel(fill: 1 - episode.fraction, playing: deck.playing && !deck.waiting)
-                        VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 11) {
+                        window(show, episode)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(show.title)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(show.tint.blended(with: .white, amount: 0.54))
+                                .lineLimit(1)
                             Text(episode.displayTitle).font(.subheadline.bold()).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             GeometryReader { geo in
-                                Capsule().fill(Color.white.opacity(0.2))
+                                Capsule().fill(.white.opacity(0.14))
                                 Capsule().fill(show.tint).frame(width: geo.size.width * episode.fraction)
-                            }.frame(height: 4)
+                            }
+                            .frame(height: 3).padding(.top, 4)
                         }
-                        TapeReel(fill: episode.fraction, playing: deck.playing && !deck.waiting)
-                    }.frame(minHeight: 48).contentShape(Rectangle())
+                    }
+                    .frame(minHeight: 48).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open player, \(show.title), \(episode.displayTitle)")
                 .accessibilityValue("\(Int(episode.fraction * 100)) percent played")
                 .accessibilityIdentifier("mini.open")
-                Button(action: deck.toggle) {
+                Button {
+                    clicks += 1
+                    DeckSounds.shared.play(deck.playing ? .pause : .play)
+                    deck.toggle()
+                } label: {
                     Image(systemName: deck.playing ? "pause.fill" : "play.fill")
-                        .font(.headline.weight(.bold)).foregroundStyle(Color.keyInk)
-                        .frame(width: 44, height: 44).background(Color.tapeYellow, in: Circle())
+                        .font(.system(size: 17, weight: .bold))
+                        .offset(x: deck.playing ? 0 : 1)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KeyStyle(size: CGSize(width: 49, height: 46), latched: deck.playing))
+                .padding(3)
+                .background(Color(hex: "#080709"), in: RoundedRectangle(cornerRadius: 7))
+                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.18)) }
+                .sensoryFeedback(.impact(weight: .light), trigger: clicks) { _, _ in DeckFeel.enabled }
                 .accessibilityLabel(deck.playing ? "Pause" : "Play")
                 .accessibilityIdentifier("mini.toggle")
             }
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(Color(hex: "#15111A"), in: RoundedRectangle(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.12)) }
-            .padding(.horizontal, 10).padding(.bottom, 8).padding(.top, 4)
+            .padding(6)
+            .background {
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(hex: "#353239"), Color(hex: "#19171D")],
+                            startPoint: .top, endPoint: .bottom)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 13)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.29), .white.opacity(0.06)],
+                                    startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    }
+            }
+            .padding(.horizontal, 10).padding(.bottom, 6).padding(.top, 4)
         }
+    }
+
+    private func window(_ show: Podcast, _ episode: Episode) -> some View {
+        HorizontalCase(show: show, episode: episode, width: Self.tapeWidth)
+            .opacity(model.returning != nil && model.stowedID == episode.id ? 0 : 1)
+            .anchorPreference(key: CaseTargets.self, value: .bounds) { bounds in
+                model.returning == nil ? .init() : .init(mini: bounds)
+            }
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(.black, in: RoundedRectangle(cornerRadius: 6))
+            .overlay { DeckWindow(open: 0) }
+            .accessibilityHidden(true)
     }
 }

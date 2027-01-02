@@ -184,7 +184,8 @@ private struct MixRow: View {
     var body: some View {
         SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
             HStack(alignment: .center, spacing: 11) {
-                Cover(show: pick.show, size: 54, art: true).frame(maxHeight: .infinity, alignment: .top)
+                PlayPick(pick: pick, width: 54, interaction: interaction)
+                    .frame(maxHeight: .infinity, alignment: .top)
                 Button(action: open) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(pick.show.title).font(.handwritten(22, .title3))
@@ -233,9 +234,7 @@ struct PickCard: View {
         SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
             HStack(spacing: 13) {
                 if taped {
-                    Button(action: open) { SmallTape(show: pick.show, width: 98).contentShape(Rectangle()) }
-                        .buttonStyle(.plain)
-                        .accessibilityHidden(true)
+                    PlayPick(pick: pick, width: 98, interaction: interaction)
                 }
                 VStack(alignment: .leading, spacing: 9) {
                     Button(action: open) {
@@ -279,6 +278,30 @@ struct PickActions: View {
     }
 }
 
+/// Listening to a recommendation does not add it to Feed or mark it skipped.
+private struct PlayPick: View {
+    @Environment(Session.self) private var model
+    @State private var source = TapeSource()
+    let pick: Pick
+    let width: CGFloat
+    var interaction: CardGesture?
+
+    var body: some View {
+        Button {
+            guard interaction?.acceptsTap != false else { return }
+            model.playFromShelf(pick.episode, show: pick.show, source: source)
+        } label: {
+            HorizontalCase(show: pick.show, episode: pick.episode, width: width)
+                .caseSlot(for: pick.episode.id)
+                .background { TapeSource.Marker(source: source) }
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play \(pick.episode.displayTitle)")
+        .accessibilityIdentifier("discover.play")
+    }
+}
+
 struct PreviewView: View {
     @Environment(Session.self) var model
     let id: String
@@ -287,7 +310,7 @@ struct PreviewView: View {
             if let pick = model.picks.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack {
-                        Cover(show: pick.show, size: 88, art: true)
+                        PlayPick(pick: pick, width: 88)
                         VStack(alignment: .leading) {
                             Text(pick.show.title).font(.title3.bold())
                             Text(pick.show.author).foregroundStyle(Color.quieter)

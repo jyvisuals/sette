@@ -510,7 +510,7 @@ struct CassetteJacket: View {
         .clipShape(RoundedRectangle(cornerRadius: width * 0.024))
     }
 
-    private static let lid: UIImage = {
+    static let lid: UIImage = {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: CGSize(width: 600, height: 384), format: format).image { renderer in

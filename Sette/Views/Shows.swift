@@ -2,6 +2,9 @@ import SwiftUI
 
 struct ShowsView: View {
     @Environment(Session.self) private var model
+    @AppStorage("showsAsSpines") private var spines = true
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var shelved: Bool { spines && !typeSize.isAccessibilitySize }
     @State private var search = ""
     @State private var reorder = false
     @State private var quiet = false
@@ -15,9 +18,20 @@ struct ShowsView: View {
         let sleeping = all.filter { $0.asleep(at: now) }
         let maxHours = max(1, all.map(\.stats.hours).max() ?? 1)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: shelved ? 3 : 6) {
                 HStack(spacing: 8) {
                     SearchField(prompt: "Find a show", text: $search)
+                    if !typeSize.isAccessibilitySize {
+                        Button {
+                            spines.toggle()
+                        } label: {
+                            Image(systemName: spines ? "list.bullet" : "square.stack.3d.up")
+                                .font(.title3.weight(.medium)).frame(width: 44, height: 44)
+                        }
+                        .foregroundStyle(Color.cream)
+                        .accessibilityLabel(spines ? "Show as list" : "Show cassette shelf")
+                        .accessibilityIdentifier("shows.layout")
+                    }
                     Menu {
                         Button("Add a show", systemImage: "plus") { model.addingShow = true }
                         Button("Import history", systemImage: "square.and.arrow.down") { model.showImporter = true }
@@ -27,7 +41,8 @@ struct ShowsView: View {
                         }
                         .disabled(model.refreshing)
                     } label: {
-                        Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
+                        Image(systemName: "ellipsis.circle").font(.title2)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 44, height: 44)
                     }
                     .foregroundStyle(Color.cream).accessibilityLabel("Manage library")
                 }.padding(.vertical, 6)
@@ -35,7 +50,9 @@ struct ShowsView: View {
                     if !model.unlinkedShows.isEmpty { LinkPanel(listsLeftovers: true) }
                     if !trying.isEmpty {
                         SectionLabel("Trying out")
-                        ForEach(trying) { show in ShowRow(show: show, maxHours: maxHours, trial: true) }
+                        ForEach(trying) { show in
+                            ShowRow(show: show, maxHours: maxHours, shelved: shelved, trial: true)
+                        }
                     }
                     if !awake.isEmpty {
                         SectionLabel("Your shows")
@@ -45,7 +62,7 @@ struct ShowsView: View {
                             Button("Reorder") { reorder = true }.font(.subheadline.bold()).foregroundStyle(Color.cream)
                                 .frame(minHeight: 44)
                         }.padding(.horizontal, 7)
-                        ForEach(awake) { show in ShowRow(show: show, maxHours: maxHours) }
+                        ForEach(awake) { show in ShowRow(show: show, maxHours: maxHours, shelved: shelved) }
                     }
                     if !sleeping.isEmpty {
                         Fold(label: "\(sleeping.count) shows you don’t play", expanded: quiet) { quiet.toggle() }
@@ -70,7 +87,7 @@ struct ShowsView: View {
                         $0.title.localizedCaseInsensitiveContains(search)
                             || $0.author.localizedCaseInsensitiveContains(search)
                     }
-                    ForEach(matches) { show in ShowRow(show: show, maxHours: maxHours) }
+                    ForEach(matches) { show in ShowRow(show: show, maxHours: maxHours, shelved: shelved) }
                     if matches.isEmpty {
                         Text("No matching shows in your library.").foregroundStyle(Color.quieter).padding(.vertical, 16)
                     }
@@ -96,7 +113,7 @@ struct ShowsView: View {
                 if unfolded.contains(title) { unfolded.remove(title) } else { unfolded.insert(title) }
             }
             if unfolded.contains(title) {
-                ForEach(shows) { show in ShowRow(show: show, maxHours: maxHours) }
+                ForEach(shows) { show in ShowRow(show: show, maxHours: maxHours, shelved: shelved) }
             }
         }
     }
@@ -170,11 +187,27 @@ struct SearchField: View {
 }
 
 private struct ShowRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Session.self) private var model
     let show: Podcast
     let maxHours: Double
+    var shelved: Bool
     var trial = false
     var body: some View {
+        Group {
+            if shelved {
+                ShowSpine(show: show, trial: trial)
+            } else {
+                listRow
+            }
+        }
+        .contextMenu {
+            Button(show.deep ? "Make easy" : "Make deep") { model.adjustShow(show) { $0.deep.toggle() } }
+            Button(show.favorite ? "Unstar" : "Star") { model.adjustShow(show) { $0.favorite.toggle() } }
+        }
+    }
+
+    private var listRow: some View {
         HStack(spacing: 4) {
             Button {
                 model.navigate(.show(show.id))
@@ -183,7 +216,9 @@ private struct ShowRow: View {
                     Cover(show: show, size: 54, art: true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(show.title).font(show.lettering(.headline, show.deep ? .heavy : .bold))
-                            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         if !trial && show.stats.starts > 0 {
                             GeometryReader { proxy in
                                 Capsule().foregroundStyle(Color.white.opacity(0.14))
@@ -224,9 +259,156 @@ private struct ShowRow: View {
         .overlay(alignment: .leading) { show.tint.frame(width: 5) }
         .overlay(alignment: .trailing) { if show.deep { show.tint.frame(width: 5) } }
         .clipShape(RoundedRectangle(cornerRadius: 13))
-        .contextMenu {
-            Button(show.deep ? "Make easy" : "Make deep") { model.adjustShow(show) { $0.deep.toggle() } }
-            Button(show.favorite ? "Unstar" : "Star") { model.adjustShow(show) { $0.favorite.toggle() } }
+    }
+}
+
+/// The folded edge of the paper insert, behind the case's polished lip.
+private struct ShowSpine: View {
+    @Environment(Session.self) private var model
+    let show: Podcast
+    let trial: Bool
+    @State private var stamp: UIImage?
+
+    private var edition: UInt32 { TapeStyle.number(show.title) >> 6 }
+    private var accent: Color { TapeStyle.matte(show.tint) }
+    private var dark: Bool { edition % 4 == 0 }
+    private var paper: Color {
+        switch edition % 4 {
+        case 0: return accent.blended(with: .keyInk, amount: 0.72)
+        case 1: return accent.blended(with: .insert, amount: 0.55)
+        default: return Color.insert.blended(with: accent, amount: 0.12)
+        }
+    }
+    private var ink: Color { dark ? .insert : .keyInk }
+    private var face: Font {
+        let hand = TapeStyle.hand(show)
+        switch edition % 3 {
+        case 0: return .system(.headline, design: .serif, weight: .black).italic()
+        case 1: return .system(.headline, design: .default, weight: .heavy).width(.condensed)
+        default: return .custom(hand.font, size: hand.size * 0.61, relativeTo: .headline)
+        }
+    }
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: 5)
+        HStack(spacing: 0) {
+            Button {
+                model.navigate(.show(show.id))
+            } label: {
+                HStack(spacing: 10) {
+                    cover
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(show.title).font(face)
+                            .lineLimit(2).minimumScaleFactor(0.78)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !trial && show.stats.starts > 0 {
+                            HStack(spacing: 4) {
+                                Text(show.stats.hours.formatted(.number.precision(.fractionLength(0...1))) + " hrs")
+                                Text("·")
+                                Text(
+                                    show.stats.finishRate.formatted(.percent.precision(.fractionLength(0)))
+                                        + " finished")
+                                if let trend = show.stats.trend { Image(systemName: trend) }
+                            }
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(ink.opacity(0.78)).lineLimit(1)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    bands
+                }
+                .foregroundStyle(ink)
+                .padding(.leading, 5).padding(.vertical, 5)
+                .frame(minHeight: 54)
+                .background(paper)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("shows.row")
+            if trial {
+                Button {
+                    model.navigate(.show(show.id))
+                } label: {
+                    ListenRing(listens: show.stats.listens).frame(width: 44, height: 48)
+                }.buttonStyle(.plain)
+            } else {
+                Button {
+                    model.adjustShow(show) { $0.favorite.toggle() }
+                } label: {
+                    Image(systemName: show.favorite ? "star.fill" : "star")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(show.favorite ? Color.tapeYellow : Color.quieter)
+                        .frame(width: 44, height: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(show.favorite ? "Unstar \(show.title)" : "Star \(show.title)")
+            }
+        }
+        .padding(.leading, 5).padding(.vertical, 3)
+        .background(Color(hex: "#19181D"))
+        .overlay { plastic.allowsHitTesting(false) }
+        .clipShape(outline)
+        .overlay { outline.strokeBorder(.white.opacity(0.24), lineWidth: 0.8).allowsHitTesting(false) }
+        .shadow(color: .black.opacity(0.65), radius: 1.5, y: 2)
+    }
+
+    private var cover: some View {
+        ZStack {
+            show.tile
+            if let stamp {
+                Image(uiImage: stamp).resizable().scaledToFill()
+            } else {
+                Text(show.shortName).font(.headline.weight(.heavy)).foregroundStyle(show.monogram)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.black.opacity(0.28)) }
+        .accessibilityHidden(true)
+        .task(id: show.artwork) {
+            stamp = nil
+            guard let url = URL.podcast(show.artwork),
+                let image = await Artwork.shared.thumbnail(url, pixels: 160), !Task.isCancelled
+            else { return }
+            stamp = image
+            if show.coverColor.isEmpty { model.learnColor(show.id, from: image) }
+        }
+    }
+
+    private var bands: some View {
+        HStack(spacing: 2) {
+            ink.frame(width: 2)
+            accent.frame(width: 4)
+            show.tint.frame(width: 8)
+        }
+        .frame(width: 14, height: 44)
+        .scaleEffect(x: 1, y: 2)
+        .rotationEffect(.degrees(edition % 2 == 0 ? 0 : 12))
+        .padding(.horizontal, 4)
+        .accessibilityHidden(true)
+    }
+
+    private var plastic: some View {
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.32), location: 0),
+                    .init(color: .black.opacity(0.32), location: 0.045),
+                    .init(color: .white.opacity(0.22), location: 0.08),
+                    .init(color: .clear, location: 0.21),
+                    .init(color: .clear, location: 0.77),
+                    .init(color: .black.opacity(0.2), location: 0.91),
+                    .init(color: .white.opacity(0.32), location: 0.94),
+                    .init(color: .black.opacity(0.66), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            HStack(spacing: 1.5) {
+                Color.white.opacity(0.25).frame(width: 1)
+                Spacer()
+                ForEach(0..<3) { _ in Color.white.opacity(0.16).frame(width: 1) }
+                    .padding(.vertical, 8)
+            }
+            .padding(.horizontal, 3)
         }
     }
 }

@@ -70,6 +70,26 @@ final class CardGesture {
     func dragging() { lastDrag = .now }
 }
 
+private struct CasePullKey: EnvironmentKey {
+    static let defaultValue = CGFloat.zero
+}
+
+extension EnvironmentValues {
+    var casePull: CGFloat {
+        get { self[CasePullKey.self] }
+        set { self[CasePullKey.self] = newValue }
+    }
+}
+
+enum CasePull {
+    /// Take up the play in the plastic before pulling the tape out.
+    static func amount(_ distance: CGFloat, reduced: Bool) -> CGFloat {
+        guard !reduced else { return 0 }
+        let pull = max(0, abs(distance) - 4)
+        return (distance < 0 ? -1 : 1) * pull / (pull + 32)
+    }
+}
+
 struct SwipeReveal<Content: View>: View {
     let interaction: CardGesture
     var queued = false
@@ -132,6 +152,7 @@ struct SwipeReveal<Content: View>: View {
                 : (suggestion ? .skip : (queued ? .unqueue : .remove)))
         let engaged = selected(delta) != nil
         return content()
+            .environment(\.casePull, CasePull.amount(delta, reduced: reduced))
             .offset(x: delta)
             .background {
                 if abs(delta) > 2 {
@@ -156,7 +177,10 @@ struct SwipeReveal<Content: View>: View {
                 width = $0
             }
             .clipped()
-            .sensoryFeedback(.selection, trigger: selected(delta))
+            .sensoryFeedback(trigger: selected(delta)) { old, next in
+                guard next != nil, DeckFeel.enabled else { return nil }
+                return old == nil ? .impact(flexibility: .rigid, intensity: 0.55) : .selection
+            }
     }
 }
 
@@ -167,6 +191,7 @@ struct EpisodeCard: View {
     @Environment(Session.self) private var model
     @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var interaction = CardGesture()
+    @State private var source = TapeSource()
     let episode: Episode
     let show: Podcast
     var size: CardSize = .standard
@@ -259,7 +284,7 @@ struct EpisodeCard: View {
                 .accessibilityLabel("Downloaded")
         }
         if model.downloads.queued.contains(episode.id) { ProgressView().controlSize(.mini) }
-        if selected && model.deck.playing {
+        if !taped && selected && model.deck.playing {
             Reels(playing: true).foregroundStyle(Color.cream).scaleEffect(0.8).frame(height: 14)
         }
     }
@@ -276,17 +301,19 @@ struct EpisodeCard: View {
 
     private func playFromTap() {
         guard interaction.acceptsTap else { return }
-        model.choose(episode, show: show)
+        model.playFromShelf(episode, show: show, source: source)
     }
 
     private var tape: some View {
-        Button {
-            playFromTap()
-        } label: {
-            SmallTape(show: show, width: slim ? 62 : (full ? 142 : 98)).contentShape(Rectangle())
+        Button(action: playFromTap) {
+            HorizontalCase(show: show, episode: episode, width: slim ? 62 : (full ? 142 : 98))
+                .caseSlot(for: episode.id)
+                .background { TapeSource.Marker(source: source) }
+                .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHidden(true)
+        .accessibilityLabel("Play \(episode.displayTitle)")
+        .accessibilityIdentifier("play.case")
     }
 
     private var name: some View {

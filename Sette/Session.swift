@@ -190,7 +190,13 @@ final class Session {
     }
 
     func navigate(_ destination: Destination) {
-        if playerVisible { playerPath.append(destination) } else { path.append(destination) }
+        var target = destination
+        if case .show(let id) = destination, shelf.shows[id] == nil,
+            let pick = picks.first(where: { $0.show.id == id })
+        {
+            target = .preview(pick.id)
+        }
+        if playerVisible { playerPath.append(target) } else { path.append(target) }
     }
 
     func setPage(_ tab: Page) {
@@ -217,13 +223,37 @@ final class Session {
         UserDefaults.standard.set(coverFills, forKey: "coverFills")
     }
 
-    func eject() {
+    var returning: LoadedTape?
+    var stowedID: String?
+
+    func eject(returning tape: LoadedTape? = nil) {
+        returning = tape
+        stowedID = nil
         playerPath = []
         path = []
         page = .feed
         showsMode = false
         playerVisible = false
         tapeOut = true
+    }
+
+    @ObservationIgnored var pickup: CasePickup?
+
+    /// A tap on an episode is the only event that can lift a jacket off a list.
+    /// Returning from the mini player and automatic advances never replay it.
+    func playFromShelf(_ item: Episode, show: Podcast, source: TapeSource) {
+        let openCase = UserDefaults.standard.object(forKey: CaseTransfer.setting) as? Bool ?? true
+        if !playerVisible,
+            !UIAccessibility.isReduceMotionEnabled, openCase,
+            let selection = source.pickup(show: show, fill: coverFill(show))
+        {
+            pickup = selection
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { choose(item, show: show) }
+        } else {
+            choose(item, show: show)
+        }
     }
 
     /// Consume the old shell once, even when a new episode is selected from a show page.

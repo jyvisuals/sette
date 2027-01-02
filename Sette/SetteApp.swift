@@ -92,6 +92,15 @@ struct RootView: View {
         }
         .foregroundStyle(Color.paper)
         .background(Color.backgroundInk.ignoresSafeArea())
+        .allowsHitTesting(model.returning == nil)
+        .accessibilityHidden(model.returning != nil)
+        .overlayPreferenceValue(CaseTargets.self) { targets in
+            if let tape = model.returning {
+                CaseReturn(tape: tape, targets: targets)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .overlay {
             if model.importing {
                 ZStack {

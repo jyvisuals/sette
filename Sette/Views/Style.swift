@@ -196,10 +196,12 @@ actor Artwork {
         memory.object(forKey: key(url, pixels) as NSString)
     }
 
-    func thumbnail(_ url: URL, pixels: Int) async -> UIImage? {
+    func thumbnail(_ url: URL, pixels: Int, localOnly: Bool = false) async -> UIImage? {
         if let image = Self.cached(url, pixels: pixels) { return image }
         let key = Self.key(url, pixels)
-        if let task = loading[key] { return await task.value }
+        // A disk lookup must neither wait for nor suppress a normal network load.
+        let request = localOnly ? "disk " + key : key
+        if let task = loading[request] { return await task.value }
         let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let file = folder.appendingPathComponent(name).appendingPathExtension("jpg")
         let folder = folder
@@ -207,7 +209,7 @@ actor Artwork {
             if let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
                 return image.preparingForDisplay() ?? image
             }
-            guard let (data, _) = try? await PodcastNetwork.session.data(from: url), data.count < 16_777_216,
+            guard !localOnly, let (data, _) = try? await PodcastNetwork.session.data(from: url), data.count < 16_777_216,
                 let source = CGImageSourceCreateWithData(data as CFData, nil)
             else { return nil }
             let options: [CFString: Any] = [
@@ -221,9 +223,9 @@ actor Artwork {
             try? image.jpegData(compressionQuality: 0.86)?.write(to: file, options: .atomic)
             return image
         }
-        loading[key] = task
+        loading[request] = task
         let image = await task.value
-        loading[key] = nil
+        loading[request] = nil
         if let image { Self.memory.setObject(image, forKey: key as NSString, cost: pixels * pixels * 4) }
         return image
     }
@@ -262,46 +264,10 @@ struct TapeRibbon: View {
 }
 
 /// One reel. `fill` is how much tape it holds, from empty to full.
-struct TapeReel: View {
-    var fill: Double
-    var playing: Bool
-    var size: CGFloat = 36
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
+enum TapeReel {
     nonisolated static func radius(fill: Double, hub: Double, full: Double) -> Double {
         let amount = min(1, max(0, fill))
         return (hub * hub + (full * full - hub * hub) * amount).squareRoot()
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !playing || reduced)) { time in
-            let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) * -90
-            Canvas { context, area in
-                let center = CGPoint(x: area.width / 2, y: area.height / 2)
-                let full = Double(area.width) / 2
-                let hub = full * 0.46
-                func disc(_ radius: Double) -> Path {
-                    Path(
-                        ellipseIn: CGRect(
-                            x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-                }
-                let tape = Self.radius(fill: fill, hub: hub, full: full)
-                context.fill(disc(tape), with: .color(Color(hex: "#8A5A3E")))
-                context.stroke(disc(max(hub, tape - 1)), with: .color(.white.opacity(0.14)), lineWidth: 1)
-                context.fill(disc(hub), with: .color(.cream))
-                context.fill(disc(hub * 0.68), with: .color(.backgroundInk))
-                context.translateBy(x: center.x, y: center.y)
-                context.rotate(by: .degrees(reduced ? 0 : turn))
-                for _ in 0..<6 {
-                    context.fill(
-                        Path(CGRect(x: -hub * 0.1, y: -hub * 0.74, width: hub * 0.2, height: hub * 0.3)),
-                        with: .color(.cream))
-                    context.rotate(by: .degrees(60))
-                }
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 

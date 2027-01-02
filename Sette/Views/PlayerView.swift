@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PlayerView: View {
+    var landing: CaseLanding? = nil
     @Environment(Session.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var settings = false
@@ -9,13 +10,13 @@ struct PlayerView: View {
     @State private var turning = false
     @State private var angle = 0.0
     @State private var turns = 0
-    @State private var opened = false
-    /// The tape in the deck, as this page last saw it.
-    @State private var seated: String?
+    @State private var loadedID: String?
     @State private var scrubber = false
     @State private var preview: Double?
     @State private var loadingNotes = false
     @State private var person = ""
+    @AppStorage(TapeTransition.key) private var transition = TapeTransition.classic
+    @State private var direction = 1
     @State private var cycle: DoorCycle?
     @State private var cover: (url: String, image: UIImage)?
     @State private var order: [String] = []
@@ -34,12 +35,21 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        if let episode = deck.episode, let show = deck.show.map(model.colored) {
+        if let landing {
+            GeometryReader { geo in
+                TimelineView(.animation) { frame in
+                    let shot = CaseTransfer(
+                        pickup: CasePickup(frame: landing.frame, page: nil),
+                        elapsed: frame.date.timeIntervalSince(landing.start), width: geo.size.width, reversing: true)
+                    recorder(landing.tape, geo: geo, shot: shot)
+                }
+            }
+        } else if let episode = deck.episode, let show = deck.show.map(model.colored) {
             let tape = LoadedTape(
                 episode: episode, show: show, image: artwork(show), progress: progress, fill: model.coverFill(show))
             player(tape)
                 .sheet(isPresented: $settings) {
-                    PlaybackSettings().presentationDetents([.height(535), .large])
+                    PlaybackSettings().presentationDetents([.height(630), .large])
                         .presentationDragIndicator(.hidden)
                         .presentationBackground(Color(hex: "#2E2734"))
                 }
@@ -53,14 +63,29 @@ struct PlayerView: View {
                 .task(id: cycle?.start) {
                     guard let cycle else { return }
                     do {
-                        try await Task.sleep(for: .seconds(cycle.change.duration))
+                        if cycle.source != nil {
+                            try await DeckFeel.perform(CaseTransfer.cues, from: cycle.start)
+                        }
+                        let left = cycle.duration - Date.now.timeIntervalSince(cycle.start)
+                        if left > 0 { try await Task.sleep(for: .seconds(left)) }
                     } catch { return }
                     if cycle.change == .eject { model.eject() } else { self.cycle = nil }
                 }
                 .task(id: episode.id) {
-                    guard let url = URL.podcast(show.artwork),
-                        let image = await Artwork.shared.thumbnail(url, pixels: 1024), !Task.isCancelled
-                    else { return }
+                    guard let url = URL.podcast(show.artwork) else { return }
+                    // Reuse the Feed artwork after a cold launch. Wait for each fitted
+                    // label before replacing the print already visible on the tape.
+                    if tape.image == nil,
+                        let local = await Artwork.shared.thumbnail(url, pixels: 512, localOnly: true)
+                    {
+                        await CassettePrint.prepare(local, fill: tape.fill)
+                        guard !Task.isCancelled else { return }
+                        cover = (show.artwork, local)
+                    }
+                    guard let image = await Artwork.shared.thumbnail(url, pixels: 1024),
+                        !Task.isCancelled else { return }
+                    await CassettePrint.prepare(image, fill: tape.fill)
+                    guard !Task.isCancelled else { return }
                     cover = (show.artwork, image)
                     deck.setArtwork(image, for: show.id)
                     if show.coverColor.isEmpty { model.learnColor(show.id, from: image) }
@@ -80,31 +105,58 @@ struct PlayerView: View {
 
     private func player(_ tape: LoadedTape) -> some View {
         GeometryReader { geo in
-            let keys = MechanicalKeys.height(in: geo.size.height)
-            let gap = max(10, geo.safeAreaInsets.bottom - 8)
-            ZStack(alignment: .top) {
-                Drain(show: tape.show, fraction: progress, dragging: preview != nil)
-                    .ignoresSafeArea()
-                VStack(spacing: 0) {
-                    topPanel
-                    stage(tape)
-                    if scrubber { timing.padding(.bottom, 8) }
-                    if let error = deck.failure {
-                        Text(error).font(.subheadline).foregroundStyle(Color.cream)
-                            .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 8)
+            TimelineView(.animation(paused: cycle?.source == nil)) { frame in
+                let shot = cycle.flatMap { current in
+                    current.source.map {
+                        CaseTransfer(
+                            pickup: $0, elapsed: frame.date.timeIntervalSince(current.start), width: geo.size.width)
                     }
-                    MechanicalKeys(
-                        height: keys, settings: { settings = true }, eject: eject, changing: cycle != nil
-                    )
-                    .padding(.horizontal, 18)
-                    // The recorder runs on past the safe area to the end of the screen.
-                    .padding(.bottom, gap - geo.safeAreaInsets.bottom)
                 }
-                .background { ShoeboxBody().ignoresSafeArea(edges: .bottom) }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                recorder(tape, geo: geo, shot: shot)
             }
-            .overlay(alignment: .bottom) { FeedbackView().padding(.bottom, keys + gap - geo.safeAreaInsets.bottom) }
         }
+    }
+
+    private func recorder(_ tape: LoadedTape, geo: GeometryProxy, shot: CaseTransfer?) -> some View {
+        let dx = shot?.recorderX ?? 0
+        let sliding = (shot?.pan ?? 1) < 1
+        let keys = MechanicalKeys.height(in: geo.size.height)
+        let gap = max(10, geo.safeAreaInsets.bottom - 8)
+        return ZStack(alignment: .top) {
+            if let shot { PickupBackdrop(scene: shot) }
+            // Carry the same wash behind the glass across the player handoff.
+            Drain(show: tape.show, fraction: landing?.tape.progress ?? progress, dragging: preview != nil)
+                .ignoresSafeArea()
+                .opacity(shot?.pan ?? 1)
+            VStack(spacing: 0) {
+                topPanel.offset(x: dx)
+                stage(tape, shot: shot)
+                if scrubber { timing.padding(.bottom, 8) }
+                if let error = deck.failure {
+                    Text(error).font(.subheadline).foregroundStyle(Color.cream)
+                        .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 8)
+                }
+                MechanicalKeys(
+                    height: keys, settings: { settings = true }, eject: { eject(tape) },
+                    changing: cycle != nil || landing != nil
+                )
+                .padding(.horizontal, 18)
+                .offset(x: dx)
+                // The key’s independent latch animation would interpolate from
+                // its resting position across the list on the very first frame.
+                .transaction { if shot != nil { $0.disablesAnimations = true } }
+                .opacity(shot?.pan == 0 ? 0 : 1)
+                // The recorder runs on past the safe area to the end of the screen.
+                .padding(.bottom, gap - geo.safeAreaInsets.bottom)
+            }
+            // A key can move under a finger during the pan. Expose all the
+            // controls together once the recorder reaches its resting position.
+            .allowsHitTesting(!sliding)
+            .accessibilityHidden(sliding)
+            .background { ShoeboxBody().ignoresSafeArea(edges: .bottom).offset(x: dx) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .overlay(alignment: .bottom) { FeedbackView().padding(.bottom, keys + gap - geo.safeAreaInsets.bottom) }
     }
 
     private var topPanel: some View {
@@ -181,23 +233,35 @@ struct PlayerView: View {
             .contentShape(Rectangle())
     }
 
-    private func stage(_ tape: LoadedTape) -> some View {
+    private func stage(_ tape: LoadedTape, shot: CaseTransfer?) -> some View {
         GeometryReader { geo in
             let height = max(1, min(geo.size.height - 20, (geo.size.width - 28) * 900 / 528))
             let width = height * 528 / 900
-            surface(tape, width: width, height: height)
-                .accessibilityHidden(turning)
-                .overlay { if turning { turned(tape, width: width, height: height) } }
-                .overlay(alignment: .bottom) { arrow(height: height) }
-                .frame(width: geo.size.width, height: geo.size.height)
+            let pickup = shot.map { TapeHinge.Pickup(scene: $0, pose: $0.placement(in: geo.frame(in: .global))) }
+            ZStack {
+                if let pickup {
+                    OpenCase(tape: tape, pose: pickup.pose, scene: pickup.scene, front: false)
+                }
+                surface(tape, width: width, height: height, pickup: pickup)
+                    .accessibilityHidden(turning)
+                    .overlay { if turning { turned(tape, width: width, height: height) } }
+                    .overlay(alignment: .bottom) {
+                        arrow(height: height, shot: shot)
+                    }
+                    .offset(x: shot?.recorderX ?? 0)
+                if let pickup {
+                    OpenCase(tape: tape, pose: pickup.pose, scene: pickup.scene, front: true)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .zIndex(1)
     }
 
     /// The deck is drawn lying down. Stand it on its end.
-    private func surface(_ tape: LoadedTape, width: CGFloat, height: CGFloat) -> some View {
-        let running = deck.playing && !deck.waiting && preview == nil
-        return CassetteDeck(tape: tape, cycle: cycle, playing: running, empty: turning)
+    private func surface(_ tape: LoadedTape, width: CGFloat, height: CGFloat, pickup: TapeHinge.Pickup?) -> some View {
+        let running = landing == nil && deck.playing && !deck.waiting && preview == nil
+        return CassetteDeck(tape: tape, cycle: cycle, playing: running, empty: turning, pickup: pickup)
             .frame(width: height, height: width)
             .rotationEffect(.degrees(90))
             .frame(width: width, height: height)
@@ -249,11 +313,11 @@ struct PlayerView: View {
                 .rotationEffect(.degrees(90))
                 .frame(width: width, height: height)
         }
-        .onAppear { turn(to: 180) }
+        .onAppear { if notes && angle != 180 { turn(to: 180) } }
     }
 
     /// Cut into the deck in the gap below the tape.
-    private func arrow(height: CGFloat) -> some View {
+    private func arrow(height: CGFloat, shot: CaseTransfer?) -> some View {
         Button {
             show(notes: !notes)
         } label: {
@@ -271,8 +335,8 @@ struct PlayerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(cycle == nil ? 1 : 0)
-        .animation(reduced ? nil : Motion.change, value: cycle == nil)
+        .opacity(shot.map { 1 - $0.motion.open } ?? (cycle == nil ? 1 : 0))
+        .animation(reduced || shot != nil ? nil : Motion.change, value: cycle == nil)
         .accessibilityLabel(notes ? "Turn the tape back over" : "Show notes")
         .accessibilityIdentifier("player.notes")
     }
@@ -317,10 +381,10 @@ struct PlayerView: View {
     }
 
     private func updateTape(_ id: String) {
+        // A pop from Show brings this view back with the same tape. Keep its
+        // notes side visible without replaying the arrival or resetting the time.
+        guard loadedID != id else { return }
         clearStroke()
-        // This also runs when a page over the player closes. The same tape stays as it was left.
-        guard id != seated else { return }
-        seated = id
         putTapeBack()
         scrubber = false
         person = ""
@@ -331,27 +395,36 @@ struct PlayerView: View {
             if !order.contains(id) { order.insert(id, at: 0) }
         }
         actOutArrival()
+        loadedID = id
     }
 
     /// Show how the tape got into the deck. It is heard too, unless the queue moved on by itself.
     private func actOutArrival() {
-        let heard = model.pickedByHand || !opened
+        let heard = model.pickedByHand || loadedID == nil
         let empty = model.tapeOut
         let old = model.outgoingTape
-        opened = true
+        let pickup = model.pickup
+        model.pickup = nil
         model.pickedByHand = false
         model.tapeOut = false
         model.outgoingTape = nil
-        guard cycle?.change != .eject, empty || old != nil else { return }
+        guard cycle?.change != .eject else { return }
+        if !reduced, let pickup {
+            cycle = DoorCycle(change: .insert, outgoing: nil, source: pickup)
+            return
+        }
+        guard empty || old != nil else { return }
         if heard { DeckSounds.shared.play(empty || reduced ? .insert : .change) }
         guard !reduced else { return }
         if empty {
+            // With no outgoing cassette there is nothing to turn over or slide away.
             cycle = DoorCycle(change: .insert, outgoing: nil)
         } else if let (episode, show) = old {
             let previous = LoadedTape(
                 episode: episode, show: show, image: artwork(show), progress: episode.fraction,
                 fill: model.coverFill(show))
-            cycle = DoorCycle(change: .swap, outgoing: previous)
+            cycle = DoorCycle(change: .swap, outgoing: previous, style: transition, direction: direction)
+            direction = 1
         }
     }
 
@@ -361,25 +434,32 @@ struct PlayerView: View {
         }
         for step in 1..<order.count {
             let next = order[(index + direction * step + order.count) % order.count]
-            guard let item = model.shelf.episodes[next], !item.removed,
-                let show = model.shelf.shows[item.showID],
+            let trial = model.picks.first { $0.episode.id == next }
+            guard let item = model.shelf.episodes[next] ?? trial?.episode, !item.removed,
+                let show = model.shelf.shows[item.showID] ?? trial?.show,
                 model.localAudio != nil || model.downloads.url(for: item) != nil
             else { continue }
+            self.direction = direction
             model.choose(item, show: show, open: false, autoplay: deck.playing)
             return
         }
     }
 
-    private func eject() {
+    private func eject(_ tape: LoadedTape) {
         if cycle?.change == .eject { return }
         DeckSounds.shared.play(.eject)
-        if reduced {
-            model.eject()
-            return
+        let useCase = UserDefaults.standard.object(forKey: CaseTransfer.setting) as? Bool ?? true
+        if reduced || useCase {
+            // Hand off to a non-interactive copy of the same deck over the live
+            // Feed. There is no system sheet slide after the lid shuts.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { model.eject(returning: reduced ? nil : tape) }
+        } else {
+            putTapeBack()
+            scrubber = false
+            cycle = DoorCycle(change: .eject, outgoing: nil)
         }
-        putTapeBack()
-        scrubber = false
-        cycle = DoorCycle(change: .eject, outgoing: nil)
     }
 
     private func clearStroke() {

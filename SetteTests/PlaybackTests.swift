@@ -6,6 +6,156 @@ import XCTest
 @testable import Sette
 
 final class PlaybackTests: XCTestCase {
+    @MainActor func testCaseStartsAtTheSelectedJacketAndFinishesLatched() {
+        let source = CasePickup(frame: CGRect(x: 21, y: 507, width: 54, height: 34.56), page: UIView())
+        let stage = CGRect(x: 0, y: 84, width: 390, height: 642)
+        let start = CaseTransfer(pickup: source, elapsed: 0, width: stage.width)
+        let origin = start.placement(in: stage)
+        XCTAssertEqual(stage.midX + origin.x, source.frame.midX, accuracy: 0.01)
+        XCTAssertEqual(stage.midY + origin.y, source.frame.midY, accuracy: 0.01)
+        XCTAssertEqual(origin.width, source.frame.width)
+        XCTAssertEqual(start.lid, 0)
+        XCTAssertLessThan(start.recorderX, -stage.width)
+        let release = CaseTransfer(pickup: source, elapsed: 0.12, width: stage.width)
+        XCTAssertGreaterThan(release.lid, 15)
+        XCTAssertEqual(release.reveal, 0)
+        let pinned = release.placement(in: stage)
+        XCTAssertEqual(pinned.x, origin.x)
+        XCTAssertEqual(pinned.y, origin.y)
+        XCTAssertEqual(pinned.width, origin.width)
+        XCTAssertEqual(release.pan, 0)
+        let waiting = CaseTransfer(pickup: source, elapsed: 0.47, width: stage.width)
+        XCTAssertGreaterThan(waiting.lid, 160)
+        XCTAssertEqual(waiting.out, 0)
+        let seated = CaseTransfer(pickup: source, elapsed: CaseTransfer.duration, width: stage.width)
+        XCTAssertEqual(seated.recorderX, 0)
+        XCTAssertEqual(seated.motion.open, 0)
+        XCTAssertEqual(seated.motion.lift, 0)
+    }
+
+    func testHorizontalCasesMeetTheMiniatureAtBothEnds() {
+        let stage = CGRect(x: 0, y: 84, width: 390, height: 642)
+        let size = CGSize(width: 600, height: 352)
+        for width: CGFloat in [54, 62, 70, 88, 98, 142] {
+            let frame = CGRect(x: 22, y: 230, width: width, height: width * CaseLid.aspect)
+            let source = CasePickup(frame: frame, page: nil)
+            for reverse in [false, true] {
+                let scene = CaseTransfer(
+                    pickup: source, elapsed: reverse ? CaseTransfer.returnDuration : 0,
+                    width: stage.width, reversing: reverse)
+                let hinge = TapeHinge(size: size, motion: scene.motion)
+                let transfer = TapeHinge.Pickup(scene: scene, pose: scene.placement(in: stage))
+                let face = hinge.projection(.face, pickup: transfer)
+                let w = width * CaseLid.tapeFraction
+                let corner = CGPoint.zero.applying(face)
+                // Map the deck's local coordinate space through its quarter turn.
+                XCTAssertEqual(stage.midX + scene.recorderX + size.height / 2 - corner.y, frame.midX - w / 2, accuracy: 0.01)
+                XCTAssertEqual(stage.midY + corner.x - size.width / 2, frame.midY - w * 505 / 1600, accuracy: 0.01)
+                XCTAssertEqual(scene.lid, 0)
+            }
+        }
+    }
+
+    func testEjectRetracesTheSamePathAtItsOwnSpeed() {
+        let source = CasePickup(frame: CGRect(x: 20, y: 250, width: 50, height: 32), page: nil)
+        let stage = CGRect(x: 0, y: 105, width: 390, height: 600)
+        XCTAssertLessThan(CaseTransfer.returnDuration, CaseTransfer.duration)
+        XCTAssertLessThan(CaseTransfer.duration, 1.5)
+        for tick in 0...120 {
+            let t = Double(tick) / 120
+            let loading = CaseTransfer(pickup: source, elapsed: (1 - t) * CaseTransfer.duration, width: stage.width)
+            let eject = CaseTransfer(pickup: source, elapsed: t * CaseTransfer.returnDuration, width: stage.width, reversing: true)
+            XCTAssertEqual(eject.lid, loading.lid, accuracy: 0.0001)
+            XCTAssertEqual(eject.motion.open, loading.motion.open, accuracy: 0.0001)
+            XCTAssertEqual(eject.motion.lift, loading.motion.lift, accuracy: 0.0001)
+            XCTAssertEqual(eject.recorderX, loading.recorderX, accuracy: 0.0001)
+            let a = loading.placement(in: stage)
+            let b = eject.placement(in: stage)
+            XCTAssertEqual(a.width, b.width, accuracy: 0.0001)
+            XCTAssertEqual(a.freeX, b.freeX, accuracy: 0.0001)
+            XCTAssertEqual(a.freeY, b.freeY, accuracy: 0.0001)
+        }
+        let end = CaseTransfer(pickup: source, elapsed: 2, width: stage.width, reversing: true)
+        XCTAssertEqual(end.lid, 0)
+        XCTAssertEqual(end.backdrop, 0)
+        XCTAssertEqual(end.placement(in: stage).width, source.frame.width)
+    }
+
+    func testReturnChoosesCurrentVisibleRowOrMiniPlayer() {
+        let viewport = CGRect(x: 0, y: 110, width: 390, height: 540)
+        let mini = CGRect(x: 20, y: 685, width: 70, height: 44.8)
+        let row = CGRect(x: 18, y: 255, width: 84, height: 54)
+        XCTAssertEqual(CaseTargets.destination(row: row, viewport: viewport, mini: mini), row)
+        for frame: CGRect? in [nil, .zero, row.offsetBy(dx: 0, dy: -175), row.offsetBy(dx: 0, dy: 360)] {
+            XCTAssertEqual(CaseTargets.destination(row: frame, viewport: viewport, mini: mini), mini)
+        }
+    }
+
+    @MainActor func testCaseTransferKeepsBothEdgesJoinedAsItTurns() {
+        let source = CasePickup(frame: CGRect(x: 18, y: 190, width: 84, height: 54), page: UIView())
+        let stage = CGRect(x: 0, y: 84, width: 390, height: 642)
+        for frame in 0...Int(ceil(CaseTransfer.duration * 60)) {
+            let scene = CaseTransfer(pickup: source, elapsed: Double(frame) / 60, width: stage.width)
+            let pickup = TapeHinge.Pickup(scene: scene, pose: scene.placement(in: stage))
+            let hinge = TapeHinge(size: CGSize(width: 600, height: 352), motion: scene.motion)
+            for x in [0, hinge.cassetteWidth] {
+                let edge = CGPoint(x: x, y: 0).applying(hinge.projection(.face, pickup: pickup))
+                let rim = CGPoint(x: x, y: hinge.spineDepth).applying(hinge.projection(.spine, pickup: pickup))
+                XCTAssertEqual(edge.x, rim.x, accuracy: 0.01)
+                XCTAssertEqual(edge.y, rim.y, accuracy: 0.01)
+            }
+        }
+    }
+
+    func testPanDoesNotTugTapeBackAndForthBeforeItSeats() {
+        let pickup = CasePickup(frame: CGRect(x: 18, y: 198, width: 84, height: 54), page: nil)
+        for width: CGFloat in [320, 390, 440] {
+            let stage = CGRect(x: 0, y: 84, width: width, height: width * 1.58)
+            let size = CGSize(width: stage.height - 20, height: (stage.height - 20) * 528 / 900)
+            var path: [CGFloat] = []
+            for tick in 0...240 {
+                let scene = CaseTransfer(
+                    pickup: pickup, elapsed: Double(tick) / 240 * CaseTransfer.duration, width: width)
+                guard scene.pan > 0, scene.motion.open == 1 else { continue }
+                let hinge = TapeHinge(size: size, motion: scene.motion)
+                let transfer = TapeHinge.Pickup(scene: scene, pose: scene.placement(in: stage))
+                let center = CGPoint(x: hinge.cassetteWidth / 2, y: hinge.cassetteWidth * 505 / 1600)
+                let projected = center.applying(hinge.projection(.face, pickup: transfer))
+                // The upright recorder is rotated 90 degrees on screen.
+                path.append(scene.recorderX + size.height / 2 - projected.y)
+            }
+            guard let peak = path.max(), let turn = path.firstIndex(of: peak) else {
+                return XCTFail("Missing transfer")
+            }
+            // One arc toward the mouth of the slot, followed by one slide in.
+            XCTAssertGreaterThan(peak, 10)
+            for index in path.indices.dropFirst() {
+                let dx = path[index] - path[index - 1]
+                XCTAssertGreaterThanOrEqual(index <= turn ? dx : -dx, -0.001)
+            }
+        }
+    }
+
+    func testCasePrintStaysHingedAndRimJoinsBothSides() {
+        for width: CGFloat in [46, 84, 330] {
+            for degrees in stride(from: 0.0, through: 170, by: 2) {
+                let lid = CaseLid(width: width, degrees: degrees)
+                for x in [0, width] {
+                    let pivot = CGPoint(x: x, y: lid.height)
+                    let hinge = pivot.applying(lid.projection(.print))
+                    XCTAssertEqual(hinge.x, pivot.x, accuracy: 0.01)
+                    XCTAssertEqual(hinge.y, pivot.y, accuracy: 0.01)
+                    for (side, y) in [(CaseLid.Surface.print, lid.depth), (.paper, 0)] {
+                        let edge = CGPoint(x: x, y: 0).applying(lid.projection(side))
+                        let rim = CGPoint(x: x, y: y).applying(lid.projection(.rim))
+                        XCTAssertEqual(edge.x, rim.x, accuracy: 0.01)
+                        XCTAssertEqual(edge.y, rim.y, accuracy: 0.01)
+                    }
+                }
+            }
+        }
+    }
+
     func testDoorReleasesBeforeLiftAndLatchesAfterSeating() {
         let released = TapeMotion.frame(.swap, at: 0.22)
         XCTAssertEqual(released.open, 1)
@@ -108,6 +258,52 @@ final class PlaybackTests: XCTestCase {
                 XCTAssertGreaterThan(near.x, far.x)
             }
             XCTAssertNotEqual(TapeBox.shows(.front, at: angle), TapeBox.shows(.back, at: angle))
+        }
+    }
+
+    @MainActor func testCaseWindowReflectsTheEpisodeEvenWithoutRunningAClock() throws {
+        func picture(_ position: Double) throws -> Data {
+            let window = ReelsWindow(
+                scale: 0.25, progress: position, playing: false, speed: 1, duration: 900, staticPack: true)
+            let renderer = ImageRenderer(content: window)
+            renderer.scale = 2
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        let start = try picture(0)
+        let middle = try picture(0.5)
+        let end = try picture(1)
+        XCTAssertNotEqual(start, middle)
+        XCTAssertNotEqual(middle, end)
+        XCTAssertNotEqual(start, end)
+        XCTAssertEqual(try picture(0.5), middle)
+    }
+
+    func testCasePullIsBoundedAndRespectsReducedMotion() {
+        XCTAssertEqual(CasePull.amount(3, reduced: false), 0)
+        XCTAssertEqual(CasePull.amount(-240, reduced: true), 0)
+        let right = CasePull.amount(80, reduced: false)
+        XCTAssertGreaterThan(right, 0)
+        XCTAssertEqual(CasePull.amount(-80, reduced: false), -right)
+        XCTAssertGreaterThan(CasePull.amount(160, reduced: false), right)
+        XCTAssertLessThan(CasePull.amount(900, reduced: false), 1)
+    }
+
+    func testHapticsMeetTheSeatAndLatchInBothDirections() throws {
+        let source = CasePickup(frame: CGRect(x: 20, y: 120, width: 98, height: 62), page: nil)
+        for reverse in [false, true] {
+            let sequence = reverse ? CaseTransfer.returnCues : CaseTransfer.cues
+            XCTAssertTrue(zip(sequence, sequence.dropFirst()).allSatisfy { $0.time < $1.time })
+            let seat = try XCTUnwrap(sequence.first { $0.contact == .seat })
+            let latch = try XCTUnwrap(sequence.first { $0.contact == .latch })
+            let contact = CaseTransfer(pickup: source, elapsed: seat.time, width: 390, reversing: reverse)
+            let close = CaseTransfer(pickup: source, elapsed: latch.time, width: 390, reversing: reverse)
+            if reverse {
+                XCTAssertEqual(contact.out, 0, accuracy: 0.001)
+                XCTAssertEqual(close.lid, 0, accuracy: 0.001)
+            } else {
+                XCTAssertEqual(contact.motion.lift, 0, accuracy: 0.001)
+                XCTAssertEqual(close.motion.open, 0, accuracy: 0.001)
+            }
         }
     }
 
