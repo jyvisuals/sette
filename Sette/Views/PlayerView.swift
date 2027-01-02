@@ -220,6 +220,8 @@ struct PlayerView: View {
         .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
         .contentShape(Rectangle())
         .simultaneousGesture(away)
+        // Or the counter would take up the whole panel for VoiceOver.
+        .accessibilityElement(children: .contain)
     }
 
     /// Up or down takes the whole recorder along, and what was there before is still there.
@@ -327,16 +329,15 @@ struct PlayerView: View {
             .rotationEffect(.degrees(90))
             .frame(width: width, height: height)
             .contentShape(Rectangle())
-            .onTapGesture {
-                if cycle == nil && stroke == nil && !turning && asking == nil { tapPlay() }
-            }
+            .onTapGesture(perform: tapTape)
             .gesture(tapeGesture(tape, height: height, winds: false))
             .overlay(alignment: .topLeading) {
                 // Only a hand on the wheels winds.
                 Color.clear.contentShape(Rectangle())
                     .frame(width: wheels.width, height: wheels.height)
-                    .offset(x: wheels.minX, y: wheels.minY)
+                    .onTapGesture(perform: tapTape)
                     .gesture(tapeGesture(tape, height: height, winds: true))
+                    .offset(x: wheels.minX, y: wheels.minY)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(tape.show.title), \(tape.episode.displayTitle)")
@@ -359,6 +360,10 @@ struct PlayerView: View {
                         shell: TapeStyle.shell(tape.show), show: asking.title, snapped: snapped, keep: snapTab)
                 }
             }
+    }
+
+    private func tapTape() {
+        if cycle == nil && stroke == nil && !turning && asking == nil { tapPlay() }
     }
 
     private func tapPlay() {

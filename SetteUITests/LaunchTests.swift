@@ -120,7 +120,7 @@ import XCTest
             tape.wait(for: \.label, toEqual: "Common Ground, What happens after the tide goes out?", timeout: 4))
         XCTAssertEqual(button("transport.play").label, "Play")
         image("Second tape")
-        // Up or down anywhere else is back to the Feed.
+        // Up or down anywhere else puts the player away.
         Thread.sleep(forTimeInterval: 1.6)
         drag(from: CGVector(dx: 0.9, dy: 0.25), to: CGVector(dx: 0.9, dy: 0.65))
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
@@ -146,7 +146,10 @@ import XCTest
         image("Recorder behind the tabs")
         let bar = button("mini.open")
         pull(bar, x: 0.5, by: -95)
-        XCTAssertFalse(tape.waitForExistence(timeout: 1.5))
+        // It falls back behind the tabs, and stays there.
+        XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(tape.exists)
         pull(bar, x: 0.5, by: -320)
         XCTAssertTrue(tape.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
