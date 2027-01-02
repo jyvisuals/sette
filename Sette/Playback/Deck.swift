@@ -25,6 +25,7 @@ final class Deck {
     private(set) var breaks: [AdBreak] = []
     /// The break just jumped over, for as long as there’s a way back to it.
     private(set) var skipped: AdBreak?
+    private(set) var rush: Rush?
     /// Where the tape was before it was wound a long way, for as long as there’s a way back.
     private(set) var leftAt: Double?
     /// In the deck from last time. Nothing is fetched for it until it plays.
@@ -101,6 +102,8 @@ final class Deck {
     @ObservationIgnored private var seekVersion = 0
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var cover: MPMediaItemArtwork?
+    /// The tape itself as a picture. Better than its cover alone.
+    @ObservationIgnored private var poster: (made: Poster, square: MPMediaItemArtwork)?
 
     /// With `expected`, the address follows later through `supply`.
     func load(
@@ -704,6 +707,7 @@ final class Deck {
             return
         }
         dropLeftAt()
+        let from = fraction
         skipped = jump.over
         wayBack?.cancel()
         wayBack = Task { [weak self] in
@@ -713,7 +717,31 @@ final class Deck {
         player.pause()
         runAfterSeek = true
         place(at: jump.to, save: true)
+        if duration > 0 { race(from: from, to: fraction) }
         onSkip?()
+    }
+
+    func race(from: Double, to: Double) {
+        let burst = Rush(from: from, to: to)
+        rush = burst
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Rush.duration))
+            if self?.rush == burst { self?.rush = nil }
+        }
+    }
+
+    /// The reels race while the tape is wound past ads.
+    struct Rush: Equatable {
+        static let duration = 0.6
+        let from: Double
+        let to: Double
+        let began = Date.now
+
+        private func time(at date: Date) -> Double {
+            min(1, max(0, date.timeIntervalSince(began) / Self.duration))
+        }
+        func way(at date: Date) -> Double { TapeMotion.ramp(time(at: date), 0, 1) }
+        func smear(at date: Date) -> Double { 0.85 * sin(.pi * TapeMotion.ramp(time(at: date), 0.05, 1)) }
     }
 
     /// Hear the break that was just skipped after all.
@@ -848,8 +876,22 @@ final class Deck {
             MPNowPlayingInfoPropertyIsLiveStream: false,
         ]
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
-        if let cover { info[MPMediaItemPropertyArtwork] = cover }
+        if let poster, poster.made.episode == episode.id {
+            info[MPMediaItemPropertyArtwork] = poster.square
+            if #available(iOS 26, *) {
+                info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = poster.made.artwork(turning: playing)
+            }
+        } else if let cover {
+            info[MPMediaItemPropertyArtwork] = cover
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    func hang(_ made: Poster) {
+        guard made.episode == currentID else { return }
+        let square = made.square
+        poster = (made, MPMediaItemArtwork(boundsSize: square.size) { _ in square })
+        updateSystem()
     }
 
     func setArtwork(_ image: UIImage, for id: String) {

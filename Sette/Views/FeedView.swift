@@ -84,6 +84,7 @@ struct FeedView: View {
             .animation(reduceMotion ? nil : Motion.travel, value: model.shelf.next)
         }
         .scrollIndicators(.hidden)
+        .shutsRows()
         .transformAnchorPreference(key: CaseTargets.self, value: .bounds) { targets, bounds in
             if model.returning != nil { targets.viewport = bounds }
         }

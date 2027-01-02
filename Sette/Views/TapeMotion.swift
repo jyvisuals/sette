@@ -103,9 +103,14 @@ struct TapeHinge {
         let pose: CasePlacement
     }
 
-    func projection(_ plane: Plane, pickup: Pickup? = nil) -> ProjectionTransform {
+    private var focalLength: CGFloat { max(1, size.width * 12) }
+
+    /// How the face of the tape leans, for what lies deeper in it.
+    func lean(pickup: Pickup? = nil) -> CGSize { place(.face, pickup: pickup).lean }
+
+    /// Around the hinge, before the eye comes into it.
+    private func place(_ plane: Plane, pickup: Pickup?) -> CATransform3D {
         let center = size.width / 2
-        let focalLength = max(1, size.width * 12)
         let hinge = size.height
         let x = plane == .window ? center : cassetteWidth / 2
         let y = plane == .window ? -hinge : top - hinge
@@ -140,13 +145,36 @@ struct TapeHinge {
             transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(0, y, 0))
             transform = CATransform3DConcat(transform, CATransform3DMakeRotation(-angle, 1, 0, 0))
         }
+        return transform
+    }
+
+    func projection(_ plane: Plane, pickup: Pickup? = nil) -> ProjectionTransform {
         // A long focal length keeps the case steady as the hinge opens.
         var perspective = CATransform3DIdentity
         perspective.m34 = -1 / focalLength
-        transform = CATransform3DConcat(transform, perspective)
-        transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(center, hinge, 0))
+        var transform = CATransform3DConcat(place(plane, pickup: pickup), perspective)
+        transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(size.width / 2, size.height, 0))
         return ProjectionTransform(transform)
     }
+}
+
+extension CATransform3D {
+    /// How far a point right under a tilted surface seems to slide along it, for every point that it lies deeper.
+    var lean: CGSize {
+        let area = m11 * m22 - m12 * m21
+        guard abs(area) > 0.0001 else { return .zero }
+        let x = (m32 * m21 - m31 * m22) / area
+        let y = (m31 * m12 - m32 * m11) / area
+        // Seen from the side it would slide out of sight.
+        let most = 1.3
+        let much = max(1, hypot(x, y) / most)
+        return CGSize(width: x / much, height: y / much)
+    }
+}
+
+extension EnvironmentValues {
+    /// Along the sides of the tape as it lies. Zero when you look straight at it.
+    @Entry var tapeLean = CGSize.zero
 }
 
 /// A drag on the upright tape. Along the wheels it winds the episode. To the left it opens the glass for the

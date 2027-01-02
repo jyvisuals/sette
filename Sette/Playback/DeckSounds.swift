@@ -1,12 +1,15 @@
 import AVFoundation
 
 /// Clicks and clunks for the recorder. They only answer a hand on the controls,
-/// never the lock screen, headphones or the queue moving on.
+/// never the lock screen, headphones or the queue moving on. Winding past ads is the exception:
+/// it’s there to be heard with the phone in a pocket.
 ///
 /// Audio calls can stall, so everything runs on a queue of its own and a press never waits.
 final class DeckSounds: @unchecked Sendable {
     enum Cue: String, CaseIterable, Sendable {
         case play, pause, rewind, forward, end, change, insert, eject, slide, wheel
+        /// A short burst of winding, past the ads.
+        case zip
         case toggle = "switch"
 
         var url: URL? { Bundle.main.url(forResource: "deck-" + rawValue, withExtension: "wav") }
@@ -15,6 +18,7 @@ final class DeckSounds: @unchecked Sendable {
             switch self {
             case .slide: 0.5
             case .wheel: 0.45
+            case .zip: 0.5
             default: 0.34
             }
         }
@@ -64,7 +68,7 @@ final class DeckSounds: @unchecked Sendable {
         queue.async { [self] in
             guard let pass else { return silence() }
             let speed = movement / max(1.0 / 120, now - lastMove)
-            level = Float(0.52 + 0.48 * min(1, speed / 0.28))
+            level = Float(0.7 + 0.3 * min(1, speed / 0.28))
             lastMove = now
             // A stationary finger can remain on the screen indefinitely.
             queue.asyncAfter(deadline: .now() + 0.11) { [self] in

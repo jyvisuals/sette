@@ -73,6 +73,7 @@ struct FilterView: View {
             }.padding(.horizontal, 12).padding(.bottom, 18)
         }
         .scrollDismissesKeyboard(.interactively)
+        .shutsRows()
         .onChange(of: model.offline, initial: true) { _, offline in
             guard offline, !options.here else { return }
             options = ListeningFilter()
@@ -177,6 +178,7 @@ struct DiscoverView: View {
                 }
             }.padding(.horizontal, 12).padding(.bottom, 18)
         }
+        .shutsRows()
         .refreshable { await model.discover(force: true) }
         .task { await model.discover() }
     }
@@ -248,17 +250,35 @@ private struct Mixtape: View {
     }
 }
 
+extension Session {
+    /// The keys under a pick.
+    func choose(_ choice: SwipeChoice, for pick: Pick, from source: TapeSource) {
+        switch choice {
+        case .first: take(pick, .first, from: source)
+        case .last: take(pick, .last, from: source)
+        case .show: navigate(.show(pick.show.id))
+        default: skip(pick)
+        }
+    }
+}
+
 private struct MixRow: View {
     @State private var interaction = CardGesture()
+    @State private var source = TapeSource()
     @Environment(Session.self) private var model
     let pick: Pick
 
     private func open() { if interaction.acceptsTap { model.navigate(.preview(pick.id)) } }
 
     var body: some View {
-        SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
+        let taken = model.taken.contains(pick.id)
+        SwipeReveal(
+            interaction: interaction, keys: [.first, .last, .show], away: .skip,
+            action: { model.choose($0, for: pick, from: source) }
+        ) {
             HStack(alignment: .center, spacing: 11) {
-                PlayPick(pick: pick, width: 54, interaction: interaction)
+                PlayPick(pick: pick, width: 54, interaction: interaction, source: source)
+                    .opacity(taken ? 0.3 : 1)
                     .frame(maxHeight: .infinity, alignment: .top)
                 Button(action: open) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -275,12 +295,15 @@ private struct MixRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Read about this episode")
-                .accessibilityActions { Button("Skip") { model.decide(pick, tryIt: false) } }
+                .accessibilityActions { Button("Skip") { model.skip(pick) } }
                 Button {
-                    if interaction.acceptsTap { model.decide(pick, tryIt: true) }
+                    if interaction.acceptsTap { model.take(pick, from: source) }
                 } label: {
-                    Image(systemName: "plus").font(.headline.bold()).foregroundStyle(Color.insert)
-                        .frame(width: 44, height: 44).background(Color.keyInk, in: Circle())
+                    Image(systemName: taken ? "checkmark" : "plus").font(.headline.bold())
+                        .contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(taken ? Color.keyInk : .insert)
+                        .frame(width: 44, height: 44).background(taken ? Color.tapeYellow : .keyInk, in: Circle())
+                        .animation(.easeOut(duration: 0.18), value: taken)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Try \(pick.show.title)")
@@ -290,8 +313,9 @@ private struct MixRow: View {
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(Color.insert)
             .contextMenu {
-                Button("Try it", systemImage: "plus") { model.decide(pick, tryIt: true) }
-                Button("Skip", systemImage: "xmark") { model.decide(pick, tryIt: false) }
+                Button("Play next", systemImage: "text.insert") { model.take(pick, .first, from: source) }
+                Button("Bottom of Next", systemImage: "text.append") { model.take(pick, .last, from: source) }
+                Button("Skip", systemImage: "xmark") { model.skip(pick) }
             }
         }
     }
@@ -311,7 +335,10 @@ struct PickCard: View {
     }
 
     var body: some View {
-        SwipeReveal(interaction: interaction, suggestion: true, action: { model.decide(pick, tryIt: $0 == .tryIt) }) {
+        SwipeReveal(
+            interaction: interaction, keys: [.first, .last, .show], away: .skip,
+            action: { model.choose($0, for: pick, from: source) }
+        ) {
             HStack(spacing: 13) {
                 if taped {
                     PlayPick(pick: pick, width: 98, interaction: interaction, source: source)
@@ -331,7 +358,7 @@ struct PickCard: View {
                     .accessibilityLabel("Something new: \(pick.show.title), \(pick.episode.displayTitle)")
                     .accessibilityHint("Play episode")
                     .accessibilityActions { Button("Read about it") { model.navigate(.preview(pick.id)) } }
-                    PickActions(interaction: interaction, pick: pick)
+                    PickActions(interaction: interaction, pick: pick, source: source)
                 }
             }
             .padding(.vertical, 10).padding(.leading, taped ? 10 : 14).padding(.trailing, 13)
@@ -345,8 +372,9 @@ struct PickCard: View {
             .onTapGesture(perform: play)
             .contextMenu {
                 Button("Read about it", systemImage: "text.alignleft") { model.navigate(.preview(pick.id)) }
-                Button("Try it", systemImage: "plus") { model.decide(pick, tryIt: true) }
-                Button("Skip", systemImage: "xmark") { model.decide(pick, tryIt: false) }
+                Button("Play next", systemImage: "text.insert") { model.take(pick, .first, from: source) }
+                Button("Bottom of Next", systemImage: "text.append") { model.take(pick, .last, from: source) }
+                Button("Skip", systemImage: "xmark") { model.skip(pick) }
             }
         }
     }
@@ -356,12 +384,15 @@ struct PickActions: View {
     var interaction: CardGesture? = nil
     @Environment(Session.self) var model
     let pick: Pick
+    /// Its case on the screen.
+    var source: TapeSource?
     var body: some View {
         HStack(spacing: 9) {
-            Button("Try it") { if interaction?.acceptsTap != false { model.decide(pick, tryIt: true) } }.buttonStyle(
-                SetteButton(primary: true))
-            Button("Skip") { if interaction?.acceptsTap != false { model.decide(pick, tryIt: false) } }.buttonStyle(
-                SetteButton())
+            Button(model.taken.contains(pick.id) ? "In Next" : "Try it") {
+                if interaction?.acceptsTap != false { model.take(pick, from: source) }
+            }
+            .buttonStyle(SetteButton(primary: true))
+            Button("Skip") { if interaction?.acceptsTap != false { model.skip(pick) } }.buttonStyle(SetteButton())
         }
     }
 }
@@ -395,25 +426,44 @@ private struct PlayPick: View {
 struct PreviewView: View {
     @Environment(Session.self) var model
     let id: String
+    @State private var source = TapeSource()
     var body: some View {
         ScrollView {
             if let pick = model.picks.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 15) {
                     HStack {
-                        PlayPick(pick: pick, width: 88)
-                        VStack(alignment: .leading) {
-                            Text(pick.show.title).font(.title3.bold())
-                            Text(pick.show.author).foregroundStyle(Color.quieter)
+                        PlayPick(pick: pick, width: 88, source: source)
+                        Button { model.navigate(.show(pick.show.id)) } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(pick.show.title).font(.title3.bold())
+                                    Text(pick.show.author).foregroundStyle(Color.quieter)
+                                }
+                                .multilineTextAlignment(.leading)
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.quieter)
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Open show")
                     }
                     Text(pick.episode.displayTitle).font(pick.show.lettering(.title, .bold))
                     Text(pick.why).font(.handwritten(21, .title3)).foregroundStyle(Color.cream)
-                    PickActions(pick: pick)
-                    Text(Notes.plain(pick.episode.notes)).font(.body).lineSpacing(4)
+                    PickActions(pick: pick, source: source)
+                    Text(notes(of: pick)).font(.body).lineSpacing(4).tint(Color.cream)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
             }
         }.navigationTitle("Discover")
+    }
+
+    /// The words of a link, without its address.
+    private func notes(of pick: Pick) -> AttributedString {
+        let (text, links) = NoteWriting.links(in: pick.episode.notes)
+        let notes = NSMutableAttributedString(string: text)
+        for (range, url) in links { notes.addAttribute(.link, value: url, range: range) }
+        return AttributedString(notes)
     }
 }

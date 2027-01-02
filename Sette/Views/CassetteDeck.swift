@@ -4,7 +4,7 @@ struct LoadedTape {
     let episode: Episode
     let show: Podcast
     let image: UIImage?
-    let progress: Double
+    var progress: Double
     var fill: Double?
 }
 
@@ -55,6 +55,8 @@ struct CassetteDeck: View, Animatable {
     var pulled = 0.0
     /// The tab at the top of its edge has been snapped off.
     var snapped = false
+    /// The poles stay with the recorder when the tape comes off.
+    @State private var poles = PoleTurns()
 
     nonisolated var animatableData: Double {
         get { pulled }
@@ -77,7 +79,8 @@ struct CassetteDeck: View, Animatable {
                         pickup?.scene.motion ?? cycle.map { TapeMotion.frame($0.change, at: t) }
                         ?? (pulled > 0 ? .frame(.swap, at: pulled) : TapeMotion())
                     let hinge = TapeHinge(size: size, motion: frame)
-                    bay
+                    DeckBay(left: poles.left, right: poles.right)
+                        .shadow(color: .black.opacity(0.43), radius: 12, x: 8)
                     if !empty {
                         door(hinge, showing: frame.outgoing ? cycle?.outgoing ?? tape : tape, pickup: pickup)
                     }
@@ -87,8 +90,6 @@ struct CassetteDeck: View, Animatable {
         .aspectRatio(900 / 528, contentMode: .fit)
         .accessibilityHidden(true)
     }
-
-    private var bay: some View { DeckBay().shadow(color: .black.opacity(0.43), radius: 12, x: 8) }
 
     private func door(_ hinge: TapeHinge, showing item: LoadedTape, pickup: TapeHinge.Pickup? = nil) -> some View {
         let motion = hinge.motion
@@ -102,6 +103,9 @@ struct CassetteDeck: View, Animatable {
                 showName: item.show.title, shell: shell, hand: TapeStyle.hand(item.show), fill: item.fill,
                 stripOpacity: pickup?.scene.reveal ?? 1, miniature: pickup?.scene.pickup.miniature
             )
+            .environment(\.tapeLean, hinge.lean(pickup: pickup))
+            .environment(\.tapeLoose, pickup != nil || motion.open > 0.0001 || motion.lift > 0.0001)
+            .environment(\.poleTurns, poles)
             .frame(width: hinge.cassetteWidth, height: height)
             .frame(height: min(height, bottom), alignment: .top)
             .clipped()

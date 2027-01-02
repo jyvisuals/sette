@@ -166,6 +166,10 @@ final class RankingTests: XCTestCase {
         let alsoA = Episode(id: "a2", showID: "a", title: "A", published: now, duration: 1810)
         let shelf = makeShelf([a, b, c, alsoA], shows: [show("a"), show("b"), show("c")])
         XCTAssertEqual(ListeningFilter("30 minutes").results(shelf, now: now).map(\.id), ["a", "b"])
+        // Only what’s on the phone.
+        let plane = ListeningFilter("30 minutes, for the plane")
+        XCTAssertEqual(plane.minutes, 30)
+        XCTAssertEqual(plane.results(shelf, now: now, isHere: { $0.id == "b" }).map(\.id), ["b"])
     }
 
     func testSwipeDirectionYieldsVerticalAndAmbiguousDrags() {
@@ -179,18 +183,38 @@ final class RankingTests: XCTestCase {
         }
     }
 
-    func testSwipeThresholdsAndDiscoverParity() {
-        let normal = { SwipeChoice.choice(distance: $0, queued: false, empty: false, suggestion: false) }
-        XCTAssertNil(normal(0.24))
-        XCTAssertEqual(normal(0.25), .top)
-        XCTAssertEqual(normal(0.55), .top)
-        XCTAssertEqual(normal(0.56), .last)
-        XCTAssertEqual(normal(-0.35), .remove)
-        for distance in [0.26, 0.55, 0.75, 1] {
-            XCTAssertEqual(SwipeChoice.choice(distance: distance, queued: false, empty: true, suggestion: true), .tryIt)
+    /// A swipe to the right brings up the keys, and all the way does the first one. To the left is for letting go.
+    func testWhereASwipeEndsUp() {
+        func place(_ x: CGFloat, _ speed: CGFloat = 0, from: CGFloat = 0, keys: Int = 3) -> SwipeStop {
+            .place(x, speed: speed, from: from, keys: keys, width: 378)
         }
-        XCTAssertEqual(SwipeChoice.choice(distance: -0.8, queued: false, empty: true, suggestion: true), .skip)
-        XCTAssertEqual(SwipeChoice.choice(distance: -0.8, queued: true, empty: false, suggestion: false), .unqueue)
+        let room = 3 * SwipeStop.key
+        XCTAssertEqual(place(40), .shut)
+        XCTAssertEqual(place(100), .open)
+        XCTAssertEqual(place(room), .open)
+        XCTAssertEqual(place(340), .all)
+        XCTAssertEqual(place(-120), .shut)
+        XCTAssertEqual(place(-140), .away)
+        // A flick does it sooner, and the other way it shuts.
+        XCTAssertEqual(place(30, 900), .open)
+        XCTAssertEqual(place(150, -900), .shut)
+        // An open row only shuts. It takes a second swipe to let go of the episode.
+        XCTAssertEqual(place(room, from: room), .open)
+        XCTAssertEqual(place(room - 90, from: room), .shut)
+        XCTAssertEqual(place(0, from: room), .shut)
+        XCTAssertEqual(place(100, keys: 2), .open)
+    }
+
+    /// However many wait behind the small player, they all fit, and the next one is on the left.
+    func testTheStackBehindThePlayerFits() {
+        for count in 1...20 {
+            let places = (0..<count).map { NextStack.spot($0, of: count, across: 402).x }
+            XCTAssertEqual(places[0], 15 + NextStack.width / 2)
+            XCTAssertLessThanOrEqual(places.max()!, 402 - 15 - NextStack.width / 2 + 0.01)
+            for (a, b) in zip(places.prefix(NextStack.most), places.prefix(NextStack.most).dropFirst()) {
+                XCTAssertGreaterThan(b - a, 30)
+            }
+        }
     }
 
     func testWheelDetentsAndLimits() {

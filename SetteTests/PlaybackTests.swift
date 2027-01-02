@@ -415,7 +415,10 @@ final class PlaybackTests: XCTestCase {
             let samples = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
             XCTAssertEqual(samples.first, 0)
             XCTAssertEqual(samples.last, 0)
-            XCTAssertLessThanOrEqual(samples.map { abs(Int($0)) }.max() ?? 0, 3000)
+            // Easy to hear, and still under a voice.
+            let peak = samples.map { abs(Int($0)) }.max() ?? 0
+            XCTAssertLessThanOrEqual(peak, 12_000)
+            XCTAssertGreaterThan(peak, 1_500)
             let half = samples.count / 2
             let first = samples.prefix(half).contains { abs(Int($0)) > 100 }
             let last = samples.suffix(half).contains { abs(Int($0)) > 100 }
@@ -704,6 +707,207 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(deck.position, 31, accuracy: 2)
         XCTAssertEqual(deck.duration, 90, accuracy: 0.5)
         XCTAssertTrue(deck.playing)
+    }
+
+    /// Past the ads the reels race once, and stop where the show goes on.
+    func testTheReelsRaceOnce() {
+        let rush = Deck.Rush(from: 0.2, to: 0.24)
+        XCTAssertEqual(rush.way(at: rush.began), 0)
+        XCTAssertEqual(rush.way(at: rush.began.addingTimeInterval(Deck.Rush.duration)), 1)
+        XCTAssertEqual(rush.smear(at: rush.began), 0)
+        XCTAssertEqual(rush.smear(at: rush.began.addingTimeInterval(Deck.Rush.duration)), 0, accuracy: 0.001)
+        XCTAssertGreaterThan(rush.smear(at: rush.began.addingTimeInterval(Deck.Rush.duration / 2)), 0.5)
+        XCTAssertNotNil(DeckSounds.Cue.zip.url)
+    }
+
+    /// The cassette starts where the launch screen has it, and ends as the lines at the top.
+    func testTheLaunchCassetteBecomesTheLines() {
+        let screen = CGSize(width: 402, height: 874)
+        let lines = CGRect(x: 0, y: 62, width: 402, height: 12)
+        let first = LaunchPose(at: 0, in: screen, lines: lines)
+        // 150 × 96 in the middle of the screen, with its stripes from 22 to 66.
+        XCTAssertEqual(first.stripes, CGRect(x: 126, y: 411, width: 150, height: 44))
+        XCTAssertEqual(first.above, 22)
+        XCTAssertEqual(first.below, 30)
+        XCTAssertEqual(first.reel, CGSize(width: 17, height: 17))
+        XCTAssertEqual(first.backdrop, 1)
+        let last = LaunchPose(at: 1, in: screen, lines: lines)
+        XCTAssertEqual(last.stripes, lines)
+        XCTAssertEqual(last.above + last.below + last.reel.height, 0)
+        XCTAssertEqual(last.backdrop, 0)
+        XCTAssertEqual(last.cuts, 1)
+        // It only ever gets wider.
+        let widths = stride(from: 0, through: 1, by: 0.05).map {
+            LaunchPose(at: $0, in: screen, lines: lines).stripes.width
+        }
+        XCTAssertEqual(widths, widths.sorted())
+    }
+
+    /// In the rack the spine faces you, on the page the cover does, and in between they stay one box.
+    func testTheCaseFromTheRackIsOneBox() {
+        let slot = CGRect(x: 12, y: 340, width: 378, height: 60)
+        let landing = CGRect(x: 17, y: 117, width: 96, height: 61.4)
+        func corner(_ box: RackBox, _ face: RackBox.Face, _ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: x, y: y).applying(box.projection(face))
+        }
+        let shut = RackBox(slot: slot, landing: landing, way: 0)
+        XCTAssertEqual(corner(shut, .spine, 0, 0).x, slot.minX, accuracy: 0.01)
+        XCTAssertEqual(corner(shut, .spine, 0, 0).y, slot.minY, accuracy: 0.01)
+        XCTAssertEqual(corner(shut, .spine, 378, 60).x, slot.maxX, accuracy: 0.01)
+        XCTAssertEqual(corner(shut, .spine, 378, 60).y, slot.maxY, accuracy: 0.01)
+        let open = RackBox(slot: slot, landing: landing, way: 1)
+        XCTAssertEqual(corner(open, .cover, 0, 0).x, landing.minX, accuracy: 0.01)
+        XCTAssertEqual(corner(open, .cover, 378, open.size.height).x, landing.maxX, accuracy: 0.01)
+        XCTAssertEqual(corner(open, .cover, 189, open.size.height / 2).y, landing.midY, accuracy: 0.01)
+        for way in stride(from: 0.05, to: 1, by: 0.05) {
+            let box = RackBox(slot: slot, landing: landing, way: way)
+            for x: CGFloat in [0, 378] {
+                let top = corner(box, .spine, x, 0)
+                let bottom = corner(box, .cover, x, box.size.height)
+                XCTAssertEqual(top.x, bottom.x, accuracy: 0.05)
+                XCTAssertEqual(top.y, bottom.y, accuracy: 0.05)
+            }
+        }
+    }
+
+    /// A case leaves from its row and lands at its place behind the player.
+    func testACaseFliesToTheStack() {
+        let from = CGRect(x: 20, y: 300, width: 98, height: 63)
+        let toss = Toss(time: 0, from: from, to: CGPoint(x: 200, y: 720), tilt: 1, origin: .zero)
+        let start = toss.place(at: 0)
+        XCTAssertEqual(start.center, CGPoint(x: from.midX, y: from.midY))
+        XCTAssertEqual(start.scale, 98 / NextStack.width)
+        let end = toss.place(at: 1)
+        XCTAssertEqual(end.center.x, 200, accuracy: 0.01)
+        XCTAssertEqual(end.center.y, 720, accuracy: 0.01)
+        XCTAssertEqual(end.scale, 1, accuracy: 0.001)
+        // It goes up before it goes down.
+        XCTAssertLessThan(toss.place(at: 0.25).center.y, from.midY)
+    }
+
+    /// Straight on, the cogs look as they always did. At an angle they’re holes with walls and teeth.
+    @MainActor func testTheCogsHaveDepth() throws {
+        let show = Podcast(id: "lines", title: "Sounding Lines", coverColor: "#1A6B66")
+        let item = Episode(
+            id: "night", showID: "lines", title: "A night aboard the last lightship", published: 1, duration: 2400,
+            position: 800)
+        let tape = LoadedTape(episode: item, show: show, image: nil, progress: 0.33, fill: nil)
+        XCTAssertEqual(TapeBox.lean(at: 0), .zero)
+        // Turned to the right, what lies deeper slides along the short side of the tape as it was drawn.
+        XCTAssertEqual(TapeBox.lean(at: 30).width, 0, accuracy: 0.001)
+        XCTAssertEqual(abs(TapeBox.lean(at: 30).height), tan(.pi / 6), accuracy: 0.001)
+        let row = HStack(spacing: 24) {
+            ForEach([0.0, 22, 44, 62], id: \.self) { angle in
+                TurningTape(tape: tape, playing: false, angle: angle, height: 620) { Color.clear }
+                    .frame(width: 620 * 505 / 800, height: 620)
+            }
+        }
+        .padding(30).background(Color(hex: "#1D1A22"))
+        let renderer = ImageRenderer(content: row)
+        renderer.scale = 1.5
+        let picture = XCTAttachment(image: try XCTUnwrap(renderer.uiImage))
+        picture.name = "Cogs"
+        picture.lifetime = .keepAlways
+        add(picture)
+        // You can see through them, and less the more they lean.
+        XCTAssertTrue(Hub.opening(.zero).contains(.zero))
+        let straight = Hub.opening(.zero).boundingRect.width
+        let leaning = Hub.opening(CGSize(width: 0.8, height: 0)).boundingRect.width
+        XCTAssertLessThan(leaning, straight - 20)
+        XCTAssertTrue(Hub.opening(CGSize(width: 1.3, height: 0)).boundingRect.width > 20)
+        // Seated, the face has no holes in it.
+        let face = CGRect(x: 0, y: 0, width: 800, height: 505)
+        let hole = CGPoint(x: 228.5, y: 247.5)
+        XCTAssertTrue(TapeHoles(open: false, lean: .zero).path(in: face).contains(hole, eoFill: true))
+        XCTAssertFalse(TapeHoles(open: true, lean: .zero).path(in: face).contains(hole, eoFill: true))
+        XCTAssertFalse(
+            TapeHoles(open: true, lean: .zero).path(in: face).contains(CGPoint(x: 571.5, y: 247.5), eoFill: true))
+    }
+
+    /// The picture on the lock screen: its reels turn, and it ends the way it began.
+    @MainActor func testThePosterTurnsAndComesAround() async throws {
+        let setup = UIGraphicsImageRendererFormat()
+        setup.scale = 1
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600), format: setup).image { context in
+            UIColor(red: 0.1, green: 0.42, blue: 0.4, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+            ("Sounding" as NSString).draw(
+                at: CGPoint(x: 40, y: 60),
+                withAttributes: [.font: UIFont.systemFont(ofSize: 110, weight: .heavy), .foregroundColor: UIColor.white])
+        }
+        let show = Podcast(
+            id: "lines", title: "Sounding Lines", coverColor: "#1A6B66", artwork: "https://example.org/a.jpg")
+        let item = Episode(
+            id: "night", showID: "lines", title: "A night aboard the last lightship", published: 1, duration: 2400,
+            position: 800)
+        let tape = LoadedTape(episode: item, show: show, image: cover, progress: 0.33, fill: nil)
+        func keep(_ image: UIImage, _ name: String) {
+            let picture = XCTAttachment(image: image)
+            picture.name = name
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+        for style in Poster.Style.allCases {
+            let start = Date.now
+            let made = await Poster.make(tape, style: style)
+            let (poster, film) = try XCTUnwrap(made)
+            print("small tape poster \(style) took", Date.now.timeIntervalSince(start))
+            XCTAssertEqual(poster.still.size, CGSize(width: 360, height: 480))
+            keep(poster.still, "Poster \(style)")
+            guard style == Poster.style else { continue }
+            keep(poster.square, "Poster square")
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let films = PosterFilms(folder: folder)
+            let none = await films.file(film.id)
+            XCTAssertNil(none)
+            let rolling = Date.now
+            films.make(film)
+            let waited = await films.file(film.id)
+            let file = try XCTUnwrap(waited)
+            print("small tape film took", Date.now.timeIntervalSince(rolling), film.frames, film.reels.map(\.turns))
+            let asset = AVURLAsset(url: file)
+            let length = try await asset.load(.duration).seconds
+            XCTAssertEqual(length, Double(film.frames) / 30, accuracy: 0.02)
+            let track = try await XCTUnwrapAsync(try await asset.loadTracks(withMediaType: .video).first)
+            let size = try await track.load(.naturalSize)
+            XCTAssertEqual(size, CGSize(width: 1080, height: 1440))
+            let frames = AVAssetImageGenerator(asset: asset)
+            frames.requestedTimeToleranceBefore = .zero
+            frames.requestedTimeToleranceAfter = .zero
+            func frame(_ n: Int) async throws -> UIImage {
+                UIImage(cgImage: try await frames.image(at: CMTime(value: CMTimeValue(n), timescale: 30)).image)
+            }
+            /// How much two pictures differ around the first reel, from 0 to 1.
+            func gap(_ a: UIImage, _ b: UIImage) throws -> Double {
+                let center = film.reels[0].center
+                func read(_ image: UIImage) throws -> [UInt8] {
+                    let side = 48
+                    var bytes = [UInt8](repeating: 0, count: side * side * 4)
+                    let context = try XCTUnwrap(
+                        CGContext(
+                            data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    context.translateBy(x: 0, y: CGFloat(side))
+                    context.scaleBy(x: 1, y: -1)
+                    UIGraphicsPushContext(context)
+                    image.draw(
+                        in: CGRect(
+                            x: CGFloat(side) / 2 - center.x, y: CGFloat(side) / 2 - center.y, width: 360, height: 480))
+                    UIGraphicsPopContext()
+                    return bytes
+                }
+                let (one, two) = (try read(a), try read(b))
+                return zip(one, two).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(one.count) / 255
+            }
+            let first = try await frame(0)
+            let last = try await frame(film.frames - 1)
+            let middle = try await frame(film.frames / 2 + 4)
+            keep(middle, "Poster turning")
+            XCTAssertLessThan(try gap(first, poster.still), 0.03)
+            XCTAssertLessThan(try gap(first, last), try gap(first, middle))
+            XCTAssertGreaterThan(try gap(first, middle), 0.02)
+        }
     }
 
     /// Big names and busy pictures fill the label, and slide until their words miss the reels.

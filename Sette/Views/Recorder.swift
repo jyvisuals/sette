@@ -15,7 +15,7 @@ import SwiftUI
     @ObservationIgnored private var starts = false
     @ObservationIgnored private var move = 0
 
-    static let spring = Animation.spring(duration: 0.44, bounce: 0.03)
+    static let spring = Animation.spring(duration: 0.54, bounce: 0.04)
 
     /// Bring it up from behind the tabs, or from wherever a finger left it.
     func rise(atOnce: Bool) {
@@ -103,11 +103,61 @@ import SwiftUI
     }
 }
 
+/// The recorder on its way between the bar and the whole screen.
+struct Arrival: Sendable {
+    /// 0 behind the tabs, 1 in place.
+    let rise: Double
+    /// How far it still has to go.
+    let y: CGFloat
+    /// The middle of the window in the bar, on the screen.
+    let window: CGPoint
+}
+
+extension EnvironmentValues {
+    /// Nil when it’s there.
+    @Entry var arrival: Arrival?
+}
+
+/// The little window in the bar lies on its side. On the way up it stands up and grows into the window of the
+/// whole recorder, with the tape in it.
+struct StandingUp: ViewModifier {
+    @Environment(\.arrival) private var arrival
+
+    func body(content: Content) -> some View {
+        let arrival = arrival
+        content.visualEffect { view, proxy in
+            let frame = proxy.frame(in: .global)
+            let t = arrival.map { TapeMotion.ramp($0.rise, 0.01, 0.95) } ?? 1
+            let small = TapeWindow.size.width / max(1, frame.height)
+            let place = arrival.map { way in
+                CGSize(
+                    width: (way.window.x - frame.midX) * (1 - t),
+                    height: (way.window.y - (frame.midY - way.y)) * (1 - t) - way.y)
+            }
+            return view.scaleEffect(pow(small, 1 - t)).rotationEffect(.degrees(-90 * (1 - t)))
+                .offset(place ?? .zero)
+        }
+    }
+}
+
+/// What makes room for the bar on the way down, and comes back after it on the way up.
+struct AfterTheBar: ViewModifier {
+    @Environment(\.arrival) private var arrival
+
+    func body(content: Content) -> some View {
+        content.opacity(arrival.map { TapeMotion.ramp($0.rise, 0.16, 0.5) } ?? 1)
+    }
+}
+
 /// The top of the recorder, which shows above the tabs on every page.
 struct RecorderBar: View {
+    /// Only what’s on it, without the recorder itself. For on the way up.
+    var loose = false
     @Environment(Session.self) private var model
     @State private var clicks = 0
     @GestureState private var held = false
+    /// A finger that pulls doesn’t press, also when it lets go close by.
+    @State private var pulling = false
     static let height: CGFloat = 76
 
     var body: some View {
@@ -115,8 +165,8 @@ struct RecorderBar: View {
         if let show = deck.show, let episode = deck.episode {
             HStack(spacing: 11) {
                 Button {
-                    model.playerPath = []
-                    model.playerVisible = true
+                    guard !pulling else { return }
+                    model.openPlayer()
                 } label: {
                     HStack(spacing: 11) {
                         TapeWindow(show: show, episode: episode)
@@ -140,6 +190,7 @@ struct RecorderBar: View {
                 .accessibilityValue("\(Int(episode.fraction * 100)) percent played")
                 .accessibilityIdentifier("mini.open")
                 Button {
+                    guard !pulling else { return }
                     clicks += 1
                     DeckSounds.shared.play(deck.playing ? .pause : .play)
                     deck.toggle()
@@ -157,42 +208,62 @@ struct RecorderBar: View {
                 .accessibilityLabel(deck.playing ? "Pause" : "Play")
                 .accessibilityIdentifier("mini.toggle")
             }
+            // Or VoiceOver would take the whole bar for the key.
+            .accessibilityElement(children: .contain)
             .padding(.leading, 12).padding(.trailing, 12).padding(.top, 6.5)
             .frame(height: Self.height)
             .background(alignment: .top) {
                 // As tall as the whole recorder, so its light falls the same way when it comes up.
-                ShoeboxBody().frame(height: 800)
+                if !loose {
+                    ZStack(alignment: .top) {
+                        NextStack().offset(y: -NextStack.peek)
+                        ShoeboxBody().frame(height: 800)
+                    }
+                }
             }
             .mask { Rectangle().padding(.top, -24) }
+            // It gives a little when a case lands behind it.
+            .keyframeAnimator(initialValue: 0.0, trigger: model.landings) { bar, sink in
+                bar.offset(y: sink)
+            } keyframes: { _ in
+                CubicKeyframe(3, duration: 0.07)
+                SpringKeyframe(0, duration: 0.3, spring: .bouncy)
+            }
             .contentShape(Rectangle())
             .simultaneousGesture(
                 DragGesture(minimumDistance: 8, coordinateSpace: .global)
                     .updating($held) { _, state, _ in state = true }
                     .onChanged { drag in
+                        pulling = true
                         guard !model.playerVisible, drag.translation.height < 0 || model.lift.present else { return }
                         model.lift.follow(drag.translation.height)
                     }
                     .onEnded { drag in
                         guard !model.playerVisible, model.lift.present else { return }
                         if drag.translation.height < -110 || drag.predictedEndTranslation.height < -260 {
-                            model.playerPath = []
-                            model.playerVisible = true
+                            model.openPlayer()
                         }
                     }
             )
             .onChange(of: held) { _, active in
-                if !active && !model.playerVisible { model.lift.fallBack() }
+                guard !active else { return }
+                if !model.playerVisible { model.lift.fallBack() }
+                Task {
+                    // The press would come at the same moment.
+                    try? await Task.sleep(for: .milliseconds(80))
+                    pulling = false
+                }
             }
         }
     }
 }
 
 /// The tape that’s in the deck, seen through a window at the front of the recorder. Its label says what’s on.
-private struct TapeWindow: View {
+struct TapeWindow: View {
     @Environment(Session.self) private var model
     let show: Podcast
     let episode: Episode
-    static let size = CGSize(width: 99, height: 60)
+    nonisolated static let size = CGSize(width: 99, height: 60)
     static let tape: CGFloat = 86
 
     var body: some View {
@@ -255,7 +326,7 @@ struct RecorderStage: View {
                     .navigationDestination(for: Destination.self) { DetailScreen(destination: $0) }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .modifier(Lifted(y: y, travel: travel, resting: lift.resting, foot: geo.safeAreaInsets.bottom))
+            .modifier(Lifted(y: y, travel: travel, resting: lift.resting, foot: geo.safeAreaInsets.bottom, bar: bar))
         }
         .foregroundStyle(Color.paper)
         .accessibilityAddTraits(.isModal)
@@ -270,6 +341,7 @@ private struct Lifted: ViewModifier, Animatable {
     let resting: Bool
     /// The room under the tabs at the bottom of the screen.
     let foot: CGFloat
+    let bar: CGFloat
 
     nonisolated var animatableData: CGFloat {
         get { y }
@@ -288,11 +360,12 @@ private struct Lifted: ViewModifier, Animatable {
                     .opacity(TapeMotion.ramp(rise, 0.72, 1))
             }
             content
+                .environment(\.arrival, resting || y <= 0 ? nil : arrival(rise))
                 .clipShape(RecorderOutline(open: resting, lifted: y < 0))
                 .offset(y: y)
             if !resting && y >= 0 {
-                RecorderBar()
-                    .opacity(1 - TapeMotion.ramp(rise, 0.02, 0.3))
+                RecorderBar(loose: true)
+                    .opacity(1 - TapeMotion.ramp(rise, 0, 0.2))
                     .offset(y: y)
                     .accessibilityHidden(true)
                 TabStrip()
@@ -301,6 +374,12 @@ private struct Lifted: ViewModifier, Animatable {
                     .accessibilityHidden(true)
             }
         }
+    }
+
+    private func arrival(_ rise: Double) -> Arrival {
+        // Where the bar has its window.
+        let window = CGPoint(x: 12 + TapeWindow.size.width / 2, y: bar + 6.5 + (RecorderBar.height - 6.5) / 2)
+        return Arrival(rise: rise, y: y, window: window)
     }
 }
 

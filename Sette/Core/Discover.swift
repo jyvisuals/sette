@@ -219,6 +219,39 @@ extension Library {
         ) { Finished(title: $0.string(0), showID: $0.string(1)) }
     }
 
+    /// A show that’s only being looked at comes in without being followed, and nothing of it is in the Feed.
+    func look(at show: Podcast, _ episode: Episode?) throws {
+        try insertShow(show)
+        guard var episode else { return }
+        episode.sample = false
+        try insertEpisode(episode)
+    }
+
+    /// It goes again when nothing came of it: not followed, nothing played and nothing in Next.
+    func lookAway(from show: String, keeping: Set<String> = []) throws {
+        let db = try connection()
+        try db.transaction {
+            guard try db.count("SELECT count(*) FROM shows WHERE id=? AND subscribed=0 AND favorite=0", [.text(show)]) > 0,
+                try db.count(
+                    """
+                    SELECT count(*) FROM episodes WHERE show=? AND (played>0 OR position>0 OR completed=1 OR sample=1
+                    OR id IN (SELECT episode FROM queue))
+                    """, [.text(show)]) == 0,
+                try !db.fetch("SELECT id FROM episodes WHERE show=?", [.text(show)], { $0.string(0) })
+                    .contains(where: keeping.contains)
+            else { return }
+            try db.execute("DELETE FROM episodes WHERE show=?", [.text(show)])
+            try db.execute("DELETE FROM shows WHERE id=?", [.text(show)])
+        }
+    }
+
+    /// An episode worth coming back to, of a show nobody follows.
+    func sample(_ id: String, _ value: Bool = true) throws {
+        try connection().execute(
+            "UPDATE episodes SET sample=? WHERE id=? AND show IN (SELECT id FROM shows WHERE subscribed=0)",
+            [.flag(value), .text(id)])
+    }
+
     func decide(_ pick: Pick, tryIt: Bool, undo: Bool = false) throws {
         let db = try connection()
         try db.transaction {

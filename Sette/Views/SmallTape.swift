@@ -41,7 +41,11 @@ struct SmallTape: View {
         .shadow(color: .black.opacity(0.5), radius: 2.5, y: 2)
         .accessibilityHidden(true)
         .task(id: key) {
-            guard TapeShelf.cached(key) == nil else { return }
+            // Hold on to it. iOS empties the cache when Sette isn’t on the screen.
+            if let image = TapeShelf.cached(key) {
+                picture = (key, image)
+                return
+            }
             if let image = await TapeShelf.stored(key) {
                 picture = (key, image)
                 return

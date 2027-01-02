@@ -3,6 +3,10 @@ import SwiftUI
 // Door and bay share a 900 × 528 coordinate system. Only the door and cassette
 // hinge outwards. Their parent projects the three flat surfaces together.
 struct DeckBay: View {
+    /// Of the two poles, in radians.
+    var left = -0.18
+    var right = -1.31
+
     var body: some View {
         Canvas { context, size in
             context.scaleBy(x: size.width / 900, y: size.height / 528)
@@ -39,9 +43,8 @@ struct DeckBay: View {
             for i in 0..<12 {
                 context.fill(panel(323 + CGFloat(i) * 13, 93, 8, 41, 2), with: .paint(0x08080B))
             }
-            for x: CGFloat in [228.5, 571.5] {
-                Self.spindle(context, at: x)
-            }
+            Self.spindle(context, at: 228.5, turned: left)
+            Self.spindle(context, at: 571.5, turned: right)
             for x: CGFloat in [68, 732] {
                 context.moulding(panel(x - 6, 147, 12, 208, 4), .paint(0x322F33), .paint(0x78746C), 1)
                 context.moulding(disc(x, 58, 12), .paint(0x09090D), .paint(0xFFFFFF, 0.21), 1.4)
@@ -59,19 +62,14 @@ struct DeckBay: View {
         .accessibilityHidden(true)
     }
 
-    private static func spindle(_ context: GraphicsContext, at x: CGFloat) {
+    private static func spindle(_ context: GraphicsContext, at x: CGFloat, turned angle: Double) {
         var shaft = context
         shaft.translateBy(x: x, y: 247.5)
         shaft.moulding(disc(0, 0, 95), .paint(0x111116), .paint(0x383138), 6)
         shaft.moulding(disc(0, 0, 71), .metal(-28, -38, 114, 0x52494B, 0x131116, 0x050408), .paint(0x040306), 3)
         shaft.moulding(disc(0, 0, 43), .paint(0x09090D), .paint(0x635A57), 3)
-        shaft.moulding(disc(0, 0, 29), .metal(-6, -17, 45, 0xACA29A, 0x373032, 0x070709), .paint(0x1A1418), 2)
-        for _ in 0..<6 {
-            shaft.rotate(by: .degrees(60))
-            shaft.moulding(panel(-5, 26, 10, 12, 3), .paint(0x383336), .paint(0x827A73), 0.7)
-        }
-        shaft.fill(disc(0, 0, 18), with: .metal(-8, -9, 26, 0xEEE1CE, 0x787174, 0x18161A))
-        shaft.fill(disc(0, 0, 7), with: .paint(0x141216))
+        // The same pole that shows in the middle of a cog.
+        shaft.standingPole(turned: angle)
     }
 }
 

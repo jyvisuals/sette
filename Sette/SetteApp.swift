@@ -32,6 +32,7 @@ struct SetteApp: App {
                     Task { await model.importLibrary(url) }
                 }
                 .onChange(of: phase) { _, state in
+                    if state == .inactive { Task { await model.hangPoster() } }
                     if state == .background {
                         model.deck.save(force: true)
                         BackgroundRefresh.schedule()
@@ -67,6 +68,9 @@ struct RootView: View {
     @Environment(Session.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var barTop: CGFloat = 700
+    /// The lines at the top, on the screen, and whether the cassette is still on its way there.
+    @State private var lines = CGRect(x: 0, y: 62, width: 402, height: 12)
+    @State private var opening = true
 
     var body: some View {
         @Bindable var model = model
@@ -74,16 +78,10 @@ struct RootView: View {
             NavigationStack(path: $model.path) {
                 VStack(spacing: 0) {
                     TapeRibbon()
+                        .opacity(opening && !reduce ? 0 : 1)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { lines = $0 }
                     Group {
-                        if !model.ready {
-                            ProgressView().tint(Color.cream)
-                        } else {
-                            switch model.page {
-                            case .feed: FeedView()
-                            case .filter: FilterView()
-                            case .discover: DiscoverView()
-                            }
-                        }
+                        if model.ready { Pages() } else { Color.clear }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -93,7 +91,11 @@ struct RootView: View {
                     DetailScreen(destination: destination)
                 }
             }
-            .overlay(alignment: .bottom) { FeedbackView() }
+            .overlay { FlightLayer(bar: barTop) }
+            .overlay { if let move = model.rack { RackStage(move: move).id(move.id) } }
+            .overlay(alignment: .bottom) {
+                FeedbackView().padding(.bottom, model.waiting.isEmpty ? 0 : NextStack.peek)
+            }
             if model.deck.currentID != nil {
                 RecorderBar()
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { barTop = $0 }
@@ -105,12 +107,14 @@ struct RootView: View {
         .background(Color.backgroundInk.ignoresSafeArea())
         // There’s nothing to see behind a recorder that fills the screen.
         .opacity(model.lift.resting ? 0 : 1)
-        .allowsHitTesting(model.returning == nil)
         .accessibilityHidden(model.returning != nil || model.playerVisible)
         .overlayPreferenceValue(CaseTargets.self) { targets in
             if let tape = model.returning {
                 CaseReturn(tape: tape, targets: targets, head: model.returnHead)
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                // Nothing to press until it has landed.
+                Color.clear.contentShape(Rectangle()).onTapGesture {}.ignoresSafeArea()
                     .accessibilityHidden(true)
             }
         }
@@ -129,6 +133,11 @@ struct RootView: View {
         .overlay {
             if model.lift.present { RecorderStage(bar: barTop).transition(.identity) }
         }
+        .overlay {
+            if opening { Opening(lines: lines, ready: model.ready) { opening = false } }
+        }
+        .onChange(of: model.path) { model.pathChanged() }
+        .onChange(of: model.playerPath) { model.pathChanged() }
         .onChange(of: model.playerVisible, initial: true) { _, open in
             if open {
                 model.askAgain()
@@ -208,7 +217,7 @@ struct TabStrip: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TabPress())
                 .accessibilityIdentifier("tab." + page.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
@@ -216,6 +225,14 @@ struct TabStrip: View {
         .padding(.top, 4)
         .background(Color.backgroundInk)
         .overlay(alignment: .top) { Color.separator.frame(height: 0.5) }
+    }
+}
+
+private struct TabPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .offset(y: configuration.isPressed ? 2 : 0)
+            .animation(.easeOut(duration: configuration.isPressed ? 0.04 : 0.16), value: configuration.isPressed)
     }
 }
 
@@ -241,6 +258,8 @@ struct FeedbackView: View {
                 }
             }
             .id(feedback.id)
+            // Or Undo would count as large as what the message lies on.
+            .accessibilityElement(children: .contain)
             .padding(.horizontal, 16).frame(minHeight: 50)
             .background(Color(hex: "#49414F"), in: RoundedRectangle(cornerRadius: 15))
             .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
