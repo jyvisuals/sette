@@ -106,12 +106,14 @@ struct RootView: View {
         .background(Color.backgroundInk.ignoresSafeArea())
         // There’s nothing to see behind a recorder that fills the screen.
         .opacity(model.lift.resting ? 0 : 1)
-        .allowsHitTesting(model.returning == nil)
         .accessibilityHidden(model.returning != nil || model.playerVisible)
         .overlayPreferenceValue(CaseTargets.self) { targets in
             if let tape = model.returning {
                 CaseReturn(tape: tape, targets: targets, head: model.returnHead)
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                // Nothing to press until it has landed.
+                Color.clear.contentShape(Rectangle()).onTapGesture {}.ignoresSafeArea()
                     .accessibilityHidden(true)
             }
         }

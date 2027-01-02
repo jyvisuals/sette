@@ -147,6 +147,7 @@ import XCTest
         let bar = button("mini.open")
         pull(bar, x: 0.5, by: -95)
         // It falls back behind the tabs, and stays there.
+        image("After a short pull")
         XCTAssertTrue(tape.wait(for: \.exists, toEqual: false, timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(tape.exists)
@@ -175,7 +176,8 @@ import XCTest
         XCTAssertTrue(app.staticTexts["It’s a keeper."].waitForExistence(timeout: 3))
         image("Keeper")
         XCTAssertTrue(app.staticTexts["Keeping After the Storm"].waitForExistence(timeout: 3))
-        button("Undo").tap()
+        // The tape lies under it, and XCTest would rather have that.
+        button("Undo").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         // Without an answer, the Feed asks.
         Thread.sleep(forTimeInterval: 2.5)
         button("transport.Eject").tap()
@@ -339,7 +341,9 @@ import XCTest
         XCTAssertEqual(button("mini.toggle").label, "Pause")
         image("Returned case")
         let key = button("mini.toggle")
+        print("small tape key", key.frame, key.isHittable, button("mini.open").frame)
         key.tap()
+        image("After the key")
         XCTAssertTrue(key.wait(for: \.label, toEqual: "Play", timeout: 4))
         key.tap()
         XCTAssertTrue(key.wait(for: \.label, toEqual: "Pause", timeout: 4))

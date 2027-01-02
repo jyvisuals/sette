@@ -108,6 +108,8 @@ struct RecorderBar: View {
     @Environment(Session.self) private var model
     @State private var clicks = 0
     @GestureState private var held = false
+    /// A finger that pulls doesn’t press, also when it lets go close by.
+    @State private var pulling = false
     static let height: CGFloat = 76
 
     var body: some View {
@@ -115,6 +117,7 @@ struct RecorderBar: View {
         if let show = deck.show, let episode = deck.episode {
             HStack(spacing: 11) {
                 Button {
+                    guard !pulling else { return }
                     model.playerPath = []
                     model.playerVisible = true
                 } label: {
@@ -140,6 +143,7 @@ struct RecorderBar: View {
                 .accessibilityValue("\(Int(episode.fraction * 100)) percent played")
                 .accessibilityIdentifier("mini.open")
                 Button {
+                    guard !pulling else { return }
                     clicks += 1
                     DeckSounds.shared.play(deck.playing ? .pause : .play)
                     deck.toggle()
@@ -169,6 +173,7 @@ struct RecorderBar: View {
                 DragGesture(minimumDistance: 8, coordinateSpace: .global)
                     .updating($held) { _, state, _ in state = true }
                     .onChanged { drag in
+                        pulling = true
                         guard !model.playerVisible, drag.translation.height < 0 || model.lift.present else { return }
                         model.lift.follow(drag.translation.height)
                     }
@@ -181,7 +186,13 @@ struct RecorderBar: View {
                     }
             )
             .onChange(of: held) { _, active in
-                if !active && !model.playerVisible { model.lift.fallBack() }
+                guard !active else { return }
+                if !model.playerVisible { model.lift.fallBack() }
+                Task {
+                    // The press would come at the same moment.
+                    try? await Task.sleep(for: .milliseconds(80))
+                    pulling = false
+                }
             }
         }
     }
