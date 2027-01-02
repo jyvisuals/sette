@@ -282,7 +282,7 @@ struct ReelsWindow: View {
 
     /// The cogs lie under the window.
     private var sunk: CGSize {
-        CGSize(width: lean.width * TapeWindow.hub, height: lean.height * TapeWindow.hub)
+        CGSize(width: lean.width * ReelWindow.hub, height: lean.height * ReelWindow.hub)
     }
 
     var body: some View {
@@ -399,7 +399,7 @@ struct ReelPacks: View {
             sheen.box(0, 0, 478, 135, 0, g.wash(0, 135, "#16141B", "#413C3D", "#71635A", "#393238", "#15151B"))
             for (side, fill) in [1 - progress, progress].enumerated() {
                 var roll = g
-                roll.translateBy(x: TapeWindow.hubs[side], y: 67.5)
+                roll.translateBy(x: ReelWindow.hubs[side], y: 67.5)
                 // You look from in front of the middle, so the edges that face the middle show as well.
                 let inward = loose ? 0.46 * min(1, slope / 0.4) * (side == 0 ? 1 : -1) : 0
                 Self.drawRoll(roll, fill: fill, lean: lean, seen: CGSize(width: lean.width + inward, height: lean.height))
@@ -408,7 +408,7 @@ struct ReelPacks: View {
     }
 
     private func inside(_ g: GraphicsContext, clear: Double) {
-        let far = TapeWindow.pane(lean, at: TapeWindow.back)
+        let far = ReelWindow.pane(lean, at: ReelWindow.back)
         let down = lean.height < 0 ? -1.0 : 1
         func across(_ colors: [String]) -> GraphicsContext.Shading {
             .linearGradient(
@@ -420,7 +420,7 @@ struct ReelPacks: View {
         shell.box(0, 0, 478, 135, 0, across(["#6A5B55", "#3B3234", "#1D181C"]))
         var edge = g
         edge.clip(to: far)
-        edge.clip(to: TapeWindow.pane(lean, at: TapeWindow.backEnd), options: .inverse)
+        edge.clip(to: ReelWindow.pane(lean, at: ReelWindow.backEnd), options: .inverse)
         edge.box(0, 0, 478, 135, 0, .color(Color(hex: "#8F7D70")))
         var rim = g
         rim.opacity = clear
@@ -431,10 +431,10 @@ struct ReelPacks: View {
         let r = TapeReel.radius(fill: fill, hub: 68, full: 149)
         let slope = hypot(seen.width, seen.height)
         var g = context
-        g.translateBy(x: lean.width * TapeWindow.roll, y: lean.height * TapeWindow.roll)
+        g.translateBy(x: lean.width * ReelWindow.roll, y: lean.height * ReelWindow.roll)
         if slope > 0.01 {
             // Its edge is the last turn of tape, and that one shines.
-            let long = slope * (TapeWindow.rollEnd - TapeWindow.roll)
+            let long = slope * (ReelWindow.rollEnd - ReelWindow.roll)
             let way = atan2(seen.height, seen.width)
             var edge = Path(roundedRect: CGRect(x: -r, y: -r, width: 2 * r + long, height: 2 * r), cornerRadius: r)
             edge = edge.applying(CGAffineTransform(rotationAngle: way))
@@ -489,7 +489,7 @@ private struct WindowLip: View {
         Canvas { g, size in
             guard hypot(lean.width, lean.height) > 0.01 else { return }
             g.scaleBy(x: size.width / 478, y: size.height / 135)
-            let end = TapeWindow.pane(lean, at: TapeWindow.lip)
+            let end = ReelWindow.pane(lean, at: ReelWindow.lip)
             let down = lean.height < 0 ? -1.0 : 1
             var lip = g
             lip.clip(to: end, options: .inverse)
@@ -688,9 +688,9 @@ struct TapeHoles: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path(rect)
         guard open else { return path }
-        let scale = rect.width / TapeWindow.size.width
-        for x in TapeWindow.hubs {
-            let center = CGPoint(x: x + lean.width * TapeWindow.hub, y: 67.5 + lean.height * TapeWindow.hub)
+        let scale = rect.width / ReelWindow.size.width
+        for x in ReelWindow.hubs {
+            let center = CGPoint(x: x + lean.width * ReelWindow.hub, y: 67.5 + lean.height * ReelWindow.hub)
             path.addPath(Hub.opening(lean, at: center), transform: CGAffineTransform(scaleX: scale, y: scale))
         }
         return path
@@ -707,7 +707,7 @@ struct TapeFront: Shape {
         let scale = rect.width / 800
         // A hair smaller than the window, or light would come through along its edge.
         path.addPath(
-            TapeWindow.pane().offsetBy(dx: 161, dy: 180).scaled(by: 476 / 478, around: CGPoint(x: 400, y: 247.5)),
+            ReelWindow.pane().offsetBy(dx: 161, dy: 180).scaled(by: 476 / 478, around: CGPoint(x: 400, y: 247.5)),
             transform: CGAffineTransform(scaleX: scale, y: scale))
         return path
     }
@@ -721,7 +721,7 @@ extension Path {
 
 /// The window in the face, and how deep everything behind it lies, in the tape’s own units. What lies deeper
 /// slides further when the tape leans.
-enum TapeWindow {
+enum ReelWindow {
     nonisolated static let size = CGSize(width: 478, height: 135)
     /// The middles of both cogs, from the left.
     nonisolated static let hubs: [CGFloat] = [67.5, 410.5]
