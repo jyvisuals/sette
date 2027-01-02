@@ -706,6 +706,91 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(deck.playing)
     }
 
+    /// The picture on the lock screen: its reels turn, and it ends the way it began.
+    @MainActor func testThePosterTurnsAndComesAround() async throws {
+        let setup = UIGraphicsImageRendererFormat()
+        setup.scale = 1
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600), format: setup).image { context in
+            UIColor(red: 0.1, green: 0.42, blue: 0.4, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+            ("Sounding" as NSString).draw(
+                at: CGPoint(x: 40, y: 60),
+                withAttributes: [.font: UIFont.systemFont(ofSize: 110, weight: .heavy), .foregroundColor: UIColor.white])
+        }
+        let show = Podcast(id: "lines", title: "Sounding Lines", artwork: "https://example.org/a.jpg", coverColor: "#1A6B66")
+        let item = Episode(
+            id: "night", showID: "lines", title: "A night aboard the last lightship", published: 1, duration: 2400,
+            position: 800)
+        let tape = LoadedTape(episode: item, show: show, image: cover, progress: 0.33, fill: nil)
+        func keep(_ image: UIImage, _ name: String) {
+            let picture = XCTAttachment(image: image)
+            picture.name = name
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+        for style in Poster.Style.allCases {
+            let start = Date.now
+            let made = await Poster.make(tape, style: style)
+            let (poster, film) = try XCTUnwrap(made)
+            print("small tape poster \(style) took", Date.now.timeIntervalSince(start))
+            XCTAssertEqual(poster.still.size, CGSize(width: 360, height: 480))
+            keep(poster.still, "Poster \(style)")
+            guard style == Poster.style else { continue }
+            keep(poster.square, "Poster square")
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let films = PosterFilms(folder: folder)
+            let none = await films.file(film.id)
+            XCTAssertNil(none)
+            let rolling = Date.now
+            films.make(film)
+            let waited = await films.file(film.id)
+            let file = try XCTUnwrap(waited)
+            print("small tape film took", Date.now.timeIntervalSince(rolling), film.frames, film.reels.map(\.turns))
+            let asset = AVURLAsset(url: file)
+            let length = try await asset.load(.duration).seconds
+            XCTAssertEqual(length, Double(film.frames) / 30, accuracy: 0.02)
+            let track = try await XCTUnwrapAsync(try await asset.loadTracks(withMediaType: .video).first)
+            let size = try await track.load(.naturalSize)
+            XCTAssertEqual(size, CGSize(width: 1080, height: 1440))
+            let frames = AVAssetImageGenerator(asset: asset)
+            frames.requestedTimeToleranceBefore = .zero
+            frames.requestedTimeToleranceAfter = .zero
+            func frame(_ n: Int) async throws -> UIImage {
+                UIImage(cgImage: try await frames.image(at: CMTime(value: CMTimeValue(n), timescale: 30)).image)
+            }
+            /// How much two pictures differ around the first reel, from 0 to 1.
+            func gap(_ a: UIImage, _ b: UIImage) throws -> Double {
+                let center = film.reels[0].center
+                func read(_ image: UIImage) throws -> [UInt8] {
+                    let side = 48
+                    var bytes = [UInt8](repeating: 0, count: side * side * 4)
+                    let context = try XCTUnwrap(
+                        CGContext(
+                            data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    context.translateBy(x: 0, y: CGFloat(side))
+                    context.scaleBy(x: 1, y: -1)
+                    UIGraphicsPushContext(context)
+                    image.draw(
+                        in: CGRect(
+                            x: CGFloat(side) / 2 - center.x, y: CGFloat(side) / 2 - center.y, width: 360, height: 480))
+                    UIGraphicsPopContext()
+                    return bytes
+                }
+                let (one, two) = (try read(a), try read(b))
+                return zip(one, two).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(one.count) / 255
+            }
+            let first = try await frame(0)
+            let last = try await frame(film.frames - 1)
+            let middle = try await frame(film.frames / 2 + 4)
+            keep(middle, "Poster turning")
+            XCTAssertLessThan(try gap(first, poster.still), 0.03)
+            XCTAssertLessThan(try gap(first, last), try gap(first, middle))
+            XCTAssertGreaterThan(try gap(first, middle), 0.02)
+        }
+    }
+
     /// Big names and busy pictures fill the label, and slide until their words miss the reels.
     func testCoversSlideUntilTheirWordsShow() async throws {
         func cover(busy: Bool, paper: UIColor, _ words: [(String, CGFloat, CGFloat)], band: CGRect? = nil) -> UIImage {

@@ -101,6 +101,8 @@ final class Deck {
     @ObservationIgnored private var seekVersion = 0
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var cover: MPMediaItemArtwork?
+    /// The tape itself as a picture. Better than its cover alone.
+    @ObservationIgnored private var poster: (made: Poster, square: MPMediaItemArtwork)?
 
     /// With `expected`, the address follows later through `supply`.
     func load(
@@ -848,8 +850,22 @@ final class Deck {
             MPNowPlayingInfoPropertyIsLiveStream: false,
         ]
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
-        if let cover { info[MPMediaItemPropertyArtwork] = cover }
+        if let poster, poster.made.episode == episode.id {
+            info[MPMediaItemPropertyArtwork] = poster.square
+            if #available(iOS 26, *) {
+                info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = poster.made.artwork(turning: playing)
+            }
+        } else if let cover {
+            info[MPMediaItemPropertyArtwork] = cover
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    func hang(_ made: Poster) {
+        guard made.episode == currentID else { return }
+        let square = made.square
+        poster = (made, MPMediaItemArtwork(boundsSize: square.size) { _ in square })
+        updateSystem()
     }
 
     func setArtwork(_ image: UIImage, for id: String) {

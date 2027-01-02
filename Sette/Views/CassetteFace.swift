@@ -274,14 +274,7 @@ struct ReelsWindow: View {
         let spinning = playing && !reduced
         let reel = clock ?? ReelClock(fraction: progress, running: playing)
         ZStack {
-            Canvas { g, size in
-                g.scaleBy(x: size.width / 478, y: size.height / 135)
-                g.box(0, 0, 478, 135, 0, g.wash(0, 135, "#16141B", "#413C3D", "#71635A", "#393238", "#15151B"))
-                g.translateBy(x: 67.5, y: 67.5)
-                Self.drawRoll(g, fill: 1 - progress)
-                g.translateBy(x: 343, y: 0)
-                Self.drawRoll(g, fill: progress)
-            }
+            ReelPacks(progress: progress)
             if staticPack {
                 hubs(at: progress)
             } else {
@@ -330,6 +323,23 @@ struct ReelsWindow: View {
         return (right ? -1.31 : -0.18) - duration * 2 * 172 * travel / (149 * 149 - 68 * 68)
     }
 
+}
+
+/// The tape wound on both reels.
+struct ReelPacks: View {
+    let progress: Double
+
+    var body: some View {
+        Canvas { g, size in
+            g.scaleBy(x: size.width / 478, y: size.height / 135)
+            g.box(0, 0, 478, 135, 0, g.wash(0, 135, "#16141B", "#413C3D", "#71635A", "#393238", "#15151B"))
+            g.translateBy(x: 67.5, y: 67.5)
+            Self.drawRoll(g, fill: 1 - progress)
+            g.translateBy(x: 343, y: 0)
+            Self.drawRoll(g, fill: progress)
+        }
+    }
+
     private static func drawRoll(_ g: GraphicsContext, fill: Double) {
         let r = TapeReel.radius(fill: fill, hub: 68, full: 149)
         g.box(
@@ -347,7 +357,7 @@ struct ReelsWindow: View {
     }
 }
 
-private struct Hub: View {
+struct Hub: View {
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 120, y: size.height / 120)
@@ -380,7 +390,7 @@ private struct Hub: View {
 }
 
 /// The ticks and reflected light sit on the clear plastic above both rotating spools.
-private struct RegisterMarks: View {
+struct RegisterMarks: View {
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 478, y: size.height / 135)

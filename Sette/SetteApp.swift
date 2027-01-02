@@ -32,6 +32,7 @@ struct SetteApp: App {
                     Task { await model.importLibrary(url) }
                 }
                 .onChange(of: phase) { _, state in
+                    if state == .inactive { Task { await model.hangPoster() } }
                     if state == .background {
                         model.deck.save(force: true)
                         BackgroundRefresh.schedule()

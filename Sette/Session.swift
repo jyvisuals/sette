@@ -142,12 +142,53 @@ final class Session {
         downloads.saved.contains(episode.id) || EpisodeCopy.file(episode.id) != nil
     }
 
-    /// For the lock screen and the car, also when the player is closed.
+    @ObservationIgnored private var hanging: Task<Void, Never>?
+    @ObservationIgnored private var posters: [String: Poster] = [:]
+
+    /// For the lock screen, the pill and the car, also when the player is closed. First the cover, and then the
+    /// tape itself.
     private func showCover(_ show: Podcast) {
-        guard let url = URL.podcast(show.artwork) else { return }
-        Task { [deck] in
-            if let image = await Artwork.shared.thumbnail(url, pixels: 1024) { deck.setArtwork(image, for: show.id) }
+        hanging?.cancel()
+        hanging = Task { [weak self] in
+            if let url = URL.podcast(show.artwork), let image = await Artwork.shared.thumbnail(url, pixels: 1024) {
+                self?.deck.setArtwork(image, for: show.id)
+            }
+            // Not while the tape is still on its way in.
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            await self?.hangPoster()
         }
+    }
+
+    /// The picture of the tape that’s in, as far along as it is now. Nothing can be drawn while the phone is
+    /// locked, so the next tape gets its picture ahead of time.
+    func hangPoster() async {
+        guard !offlineFixture, let episode = deck.episode, let show = deck.show else { return }
+        if let poster = await poster(episode, show) { deck.hang(poster) }
+        guard !Task.isCancelled, let id = shelf.next.first(where: { $0 != episode.id }),
+            let next = shelf.episodes[id], let show = shelf.shows[next.showID]
+        else { return }
+        _ = await poster(next, show)
+        posters = posters.filter { [deck.currentID, id].contains($0.key) }
+    }
+
+    private func poster(_ episode: Episode, _ show: Podcast) async -> Poster? {
+        let made = posters[episode.id]
+        if let made, abs(made.progress - episode.fraction) < 0.04 { return made }
+        guard UIApplication.shared.applicationState != .background else { return made }
+        let show = colored(show)
+        var image: UIImage?
+        if let url = URL.podcast(show.artwork) {
+            image = await Artwork.shared.thumbnail(url, pixels: 1024)
+            // Without its cover it wouldn’t be the same tape.
+            guard image != nil else { return made }
+        }
+        let tape = LoadedTape(
+            episode: episode, show: show, image: image, progress: episode.fraction, fill: coverFill(show))
+        guard !Task.isCancelled, let (poster, film) = await Poster.make(tape) else { return made }
+        if Poster.moves { PosterFilms.shared.make(film) }
+        posters[episode.id] = poster
+        return poster
     }
 
     func start() async {
