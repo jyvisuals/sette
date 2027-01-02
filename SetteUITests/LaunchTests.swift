@@ -104,7 +104,7 @@ import XCTest
                 thenHoldForDuration: 0.03)
         }
         // Not far enough for the catch, so the glass falls shut on the same tape.
-        drag(from: CGVector(dx: 0.3, dy: 0.5), to: CGVector(dx: 0.52, dy: 0.5))
+        drag(from: CGVector(dx: 0.7, dy: 0.5), to: CGVector(dx: 0.48, dy: 0.5))
         Thread.sleep(forTimeInterval: 0.8)
         XCTAssertEqual(tape.label, first)
         XCTAssertFalse(app.scrollViews["player.notes.scroll"].exists)
