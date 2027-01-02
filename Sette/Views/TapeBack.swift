@@ -20,6 +20,7 @@ struct TapeBack: View {
             let paper = RoundedRectangle(cornerRadius: 6)
             ZStack {
                 TapeBody(shell: TapeStyle.shell(show))
+                    .overlay { TapeWear(show) }
                     .frame(width: proxy.size.height, height: proxy.size.width)
                     .rotationEffect(.degrees(90))
                     .frame(width: proxy.size.width, height: proxy.size.height)

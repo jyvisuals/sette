@@ -101,9 +101,11 @@ struct PlaybackSettings: View {
                         .tint(Color.tapeYellow)
                         .accessibilityIdentifier("settings.case")
                     Divider()
-                    Toggle(isOn: $sounds) { captions("Deck sounds", "Clicks and clunks from the player") }
+                    Toggle(isOn: $sounds) { captions("Deck sounds", "Clicks, clunks and tape hiss") }
                         .tint(Color.tapeYellow)
-                        .onChange(of: sounds) { DeckSounds.shared.play(.toggle) }
+                        .onChange(of: sounds) {
+                            if sounds { DeckSounds.shared.play(.toggle) } else { deck.bypassLeadIn() }
+                        }
                         .accessibilityIdentifier("settings.sounds")
                     Divider()
                     Toggle(isOn: $haptics) { captions("Deck haptics", "Keys, swipes and cassette movement") }

@@ -162,10 +162,10 @@ struct RecorderBar: View {
 
     var body: some View {
         let deck = model.deck
-        if let show = deck.show, let episode = deck.episode {
+        if let show = deck.show.map(model.colored), let episode = deck.episode {
             HStack(spacing: 11) {
                 Button {
-                    guard !pulling else { return }
+                    guard !pulling, !model.lift.present else { return }
                     model.openPlayer()
                 } label: {
                     HStack(spacing: 11) {
@@ -176,9 +176,12 @@ struct RecorderBar: View {
                                 .padding(.leading, 2)
                             GeometryReader { geo in
                                 let scale = min(geo.size.width / 440, geo.size.height / 92)
-                                MaskingStrip(title: episode.displayTitle, hand: TapeStyle.hand(show), scale: scale)
-                                    .rotationEffect(.degrees(-1))
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                MaskingStrip(
+                                    title: episode.displayTitle, hand: TapeStyle.hand(show), scale: scale,
+                                    wear: TapeWear(show).strength
+                                )
+                                .rotationEffect(.degrees(-1))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                             }
                         }
                         .padding(.vertical, 6)
@@ -193,7 +196,7 @@ struct RecorderBar: View {
                     guard !pulling else { return }
                     clicks += 1
                     DeckSounds.shared.play(deck.playing ? .pause : .play)
-                    deck.toggle()
+                    model.pressPlay()
                 } label: {
                     Image(systemName: deck.playing ? "pause.fill" : "play.fill")
                         .font(.system(size: 19, weight: .bold))
@@ -208,7 +211,7 @@ struct RecorderBar: View {
                 .accessibilityLabel(deck.playing ? "Pause" : "Play")
                 .accessibilityIdentifier("mini.toggle")
             }
-            // Or VoiceOver would take the whole bar for the key.
+            // The drag belongs to the whole bar. Keep its two button targets separate.
             .accessibilityElement(children: .contain)
             .padding(.leading, 12).padding(.trailing, 12).padding(.top, 6.5)
             .frame(height: Self.height)
@@ -240,8 +243,11 @@ struct RecorderBar: View {
                     }
                     .onEnded { drag in
                         guard !model.playerVisible, model.lift.present else { return }
-                        if drag.translation.height < -110 || drag.predictedEndTranslation.height < -260 {
+                        let flick = drag.velocity.height < -650 && drag.predictedEndTranslation.height < -260
+                        if drag.translation.height < -110 || flick {
                             model.openPlayer()
+                        } else {
+                            model.lift.fallBack()
                         }
                     }
             )

@@ -541,6 +541,7 @@ final class Session {
         var show = show
         show.coverColor = known.coverColor
         show.trial = known.trial
+        show.stats = known.stats
         return show
     }
 
@@ -624,8 +625,18 @@ final class Session {
     /// Someone picked this tape. The queue moving on by itself doesn’t count.
     @ObservationIgnored var pickedByHand = false
 
+    /// A cold start from the play key gets the leader. Resuming a pause is immediate.
+    func pressPlay() {
+        if deck.parked, let episode = deck.episode, let show = deck.show {
+            play(episode, show: show, autoplay: true, latchAfter: 0)
+        } else {
+            deck.toggle()
+        }
+    }
+
     func choose(
-        _ item: Episode, show: Podcast, open: Bool = true, autoplay: Bool = true, byHand: Bool = true
+        _ item: Episode, show: Podcast, open: Bool = true, autoplay: Bool = true, byHand: Bool = true,
+        head: Double = 0
     ) {
         let current = shelf.episodes[item.id] ?? item
         noticeTape()
@@ -636,10 +647,16 @@ final class Session {
                 tapeOut = true
             }
             pickedByHand = byHand
-            play(current, show: shelf.shows[show.id] ?? show, autoplay: autoplay)
+            // The insert and swap recordings have different catches. For a drag,
+            // subtract the part of the recording already covered by the hand.
+            let catchTime = tapeOut || UIAccessibility.isReduceMotionEnabled ? 1.05 : 1.182
+            let latch = pickup != nil
+                ? CaseTransfer.duration * CaseTransfer.latchTime / CaseTransfer.end
+                : catchTime - head * TapeMotion.Change.swap.duration
+            play(current, show: shelf.shows[show.id] ?? show, autoplay: autoplay, latchAfter: byHand ? latch : nil)
         } else if byHand, autoplay, !deck.playing {
             // It’s in the deck already. All that’s missing is the sound.
-            deck.play()
+            pressPlay()
         }
         if open {
             playerPath = []
@@ -648,14 +665,14 @@ final class Session {
     }
 
     /// Put an episode in the deck and look for its ads.
-    private func play(_ episode: Episode, show: Podcast, autoplay: Bool) {
+    private func play(_ episode: Episode, show: Podcast, autoplay: Bool, latchAfter: Double? = nil) {
         adSearch?.cancel()
         adSearch = nil
         showCover(show)
         defer { deck.setReads(HostReads.breaks(in: episode.notes), stated: episode.saidLength, for: episode.id) }
         if let file = localAudio ?? downloads.file(for: episode) ?? EpisodeCopy.file(episode.id) {
             let feed = localAudio == nil ? URL.podcast(episode.audio) : nil
-            deck.load(episode, show: show, source: file, spare: feed, autoplay: autoplay)
+            deck.load(episode, show: show, source: file, spare: feed, autoplay: autoplay, latchAfter: latchAfter)
             adSearch = Task { [deck] in
                 guard let found = await EpisodeCopy.look(in: file, stated: episode.saidLength), !Task.isCancelled
                 else { return }
@@ -665,10 +682,10 @@ final class Session {
         }
         let feed = URL.podcast(episode.audio)
         guard let feed, deck.skipsAds else {
-            deck.load(episode, show: show, source: feed, autoplay: autoplay)
+            deck.load(episode, show: show, source: feed, autoplay: autoplay, latchAfter: latchAfter)
             return
         }
-        deck.load(episode, show: show, source: nil, autoplay: autoplay, expected: true)
+        deck.load(episode, show: show, source: nil, autoplay: autoplay, expected: true, latchAfter: latchAfter)
         findAds(in: episode, from: feed)
     }
 

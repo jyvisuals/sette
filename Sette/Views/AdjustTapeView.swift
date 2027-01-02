@@ -23,7 +23,8 @@ struct AdjustTapeView: View {
                 let length = min(proxy.size.height, proxy.size.width * 800 / 505)
                 CassetteFace(
                     image: image, title: "Episode name", tint: show.tint, progress: 0.3, playing: false, speed: 1,
-                    showName: show.title, shell: TapeStyle.shell(show), hand: TapeStyle.hand(show), fill: chosen
+                    showName: show.title, shell: TapeStyle.shell(show), hand: TapeStyle.hand(show), fill: chosen,
+                    wear: TapeWear(show)
                 )
                 .frame(width: length, height: length * 505 / 800)
                 .rotationEffect(.degrees(90))

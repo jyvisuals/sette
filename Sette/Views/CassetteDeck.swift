@@ -101,7 +101,8 @@ struct CassetteDeck: View, Animatable {
                 image: item.image, title: item.episode.displayTitle, tint: item.show.tint, progress: item.progress,
                 playing: playing && cycle == nil, speed: item.show.speed, duration: item.episode.duration,
                 showName: item.show.title, shell: shell, hand: TapeStyle.hand(item.show), fill: item.fill,
-                stripOpacity: pickup?.scene.reveal ?? 1, miniature: pickup?.scene.pickup.miniature
+                wear: TapeWear(item.show), stripOpacity: pickup?.scene.reveal ?? 1,
+                miniature: pickup?.scene.pickup.miniature
             )
             .environment(\.tapeLean, hinge.lean(pickup: pickup))
             .environment(\.tapeLoose, pickup != nil || motion.open > 0.0001 || motion.lift > 0.0001)

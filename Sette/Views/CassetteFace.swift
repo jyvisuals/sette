@@ -13,6 +13,7 @@ struct CassetteFace: View {
     var shell: TapeStyle.Shell = .black
     var hand = TapeStyle.hands[0]
     var fill: Double?
+    let wear: TapeWear
     /// The masking tape with the title. It only reads when the cassette stands up.
     var stripOpacity = 1.0
     var showsReels = true
@@ -46,6 +47,7 @@ struct CassetteFace: View {
                     .frame(width: 736 * scale, height: 364 * scale)
                     .clipShape(RoundedRectangle(cornerRadius: 18 * scale))
                     .offset(x: 32 * scale, y: 29 * scale)
+                    wear.frame(width: 800 * scale, height: 505 * scale)
                     Aperture()
                     if let miniature, stripOpacity < 1 {
                         Image(uiImage: miniature).resizable()
@@ -63,7 +65,7 @@ struct CassetteFace: View {
                 }
                 // The tape stands on its end in the player. The strip reads across it.
                 if stripOpacity > 0 {
-                    MaskingStrip(title: title, hand: hand, scale: scale)
+                    MaskingStrip(title: title, hand: hand, scale: scale, wear: wear.strength)
                         .rotationEffect(.degrees(-91.3))
                         .frame(width: 92 * scale, height: 440 * scale)
                         .offset(x: 694 * scale, y: 19 * scale)

@@ -1,1 +1,3 @@
 deck-insert.wav is mixed from Mechanism/Slide, Seat and Latch. deck-reel.wav is a longer loop made from Mechanism/Reel. deck-zip.wav is made from deck-reel.wav, wound faster, with the motor and two clicks.
+
+deck-hiss.wav uses only the steady noise from the supplied tape.mp3, at the level of preview 14. It has a 0.818 s lead and a 2.5 s fade. The insertion and voice are separate. The CC0 credits in Sources.csv cover the mechanical effects, not this recording.
