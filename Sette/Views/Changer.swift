@@ -49,7 +49,7 @@ struct Changer: View {
             image: item.image, title: item.episode.displayTitle, tint: item.show.tint,
             progress: item.progress, playing: false, speed: item.show.speed, duration: item.episode.duration,
             showName: item.show.title, shell: TapeStyle.shell(item.show), hand: TapeStyle.hand(item.show),
-            fill: item.fill
+            fill: item.fill, wear: TapeWear(item.show)
         )
         .environment(\.tapeLoose, cycle.style != .pair)
         .frame(width: length, height: breadth)

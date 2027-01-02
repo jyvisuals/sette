@@ -30,7 +30,7 @@ struct MechanicalKeys: View {
                 }
                 key(
                     deck.playing ? "Pause" : "Play", width: width, center: true, sound: deck.playing ? .pause : .play,
-                    action: deck.toggle
+                    action: model.pressPlay
                 ) {
                     Image(systemName: deck.playing ? "pause.fill" : "play.fill")
                         .font(.system(size: 22, weight: .bold))

@@ -17,8 +17,10 @@ struct SmallTape: View {
     }
 
     static func key(_ show: Podcast, fill: Double?, pixels: CGFloat) -> String {
-        [show.title, show.artwork, show.tint.description, fill.map { "\($0)" } ?? "", "\(Int(pixels))"]
-            .joined(separator: "|")
+        [
+            show.title, show.artwork, show.tint.description, fill.map { "\($0)" } ?? "", "\(Int(pixels))",
+            "\(TapeWear(show).stage)",
+        ].joined(separator: "|")
     }
 
     var body: some View {
@@ -118,7 +120,7 @@ private struct CaseReels: View {
         guard !Task.isCancelled else { return nil }
         let face = CassetteFace(
             image: cover, title: "", tint: show.tint, progress: 0, playing: false, speed: 1, showName: show.title,
-            shell: TapeStyle.shell(show), fill: fill, stripOpacity: 0, showsReels: false)
+            shell: TapeStyle.shell(show), fill: fill, wear: TapeWear(show), stripOpacity: 0, showsReels: false)
         let renderer = ImageRenderer(content: face.frame(width: 400, height: 252.5))
         renderer.scale = pixels / 400
         guard let image = renderer.uiImage else { return nil }

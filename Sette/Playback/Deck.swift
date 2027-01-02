@@ -51,6 +51,9 @@ final class Deck {
     @ObservationIgnored private let route = AudioRoute()
     @ObservationIgnored private var activation: Task<Void, Never>?
     @ObservationIgnored private let player = AVPlayer()
+    @ObservationIgnored private var latch: ContinuousClock.Instant?
+    @ObservationIgnored private var leadIn: Task<Void, Never>?
+    @ObservationIgnored private var voiceFade: Task<Void, Never>?
     @ObservationIgnored private var positionObserver: Any?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var listeners: [NSObjectProtocol] = []
@@ -108,9 +111,11 @@ final class Deck {
     /// With `expected`, the address follows later through `supply`.
     func load(
         _ incoming: Episode, show: Podcast, source: URL?, spare: URL? = nil, autoplay: Bool = true,
-        expected: Bool = false
+        expected: Bool = false, latchAfter: Double? = nil
     ) {
         activation?.cancel()
+        cancelLeadIn()
+        if let latchAfter, DeckSounds.enabled { latch = .now + .seconds(latchAfter) }
         if episode != nil { save(force: true) }
         player.pause()
         stopListening()
@@ -259,12 +264,16 @@ final class Deck {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     let status = self.player.timeControlStatus
-                    if status == .playing { self.endRescue() }
+                    if status == .playing {
+                        self.endRescue()
+                        self.bringUpVoice()
+                    }
                     self.waiting =
                         self.playing
-                        && (self.expecting || self.starving || status == .waitingToPlayAtSpecifiedRate
+                        && (self.expecting || self.starving || self.leadIn != nil || self.latch != nil
+                            || status == .waitingToPlayAtSpecifiedRate
                             || (self.isSeeking && self.runAfterSeek))
-                    if self.waiting { self.starve() }
+                    if self.waiting && self.latch == nil && self.leadIn == nil { self.starve() }
                     self.updateSystem()
                 }
             })
@@ -356,6 +365,7 @@ final class Deck {
     }
 
     private func giveUp() {
+        cancelLeadIn()
         stopWinding()
         endRescue()
         player.pause()
@@ -431,6 +441,7 @@ final class Deck {
     }
 
     func pause() {
+        cancelLeadIn()
         stopWinding()
         activation?.cancel()
         endRescue()
@@ -459,6 +470,7 @@ final class Deck {
     func hold() {
         guard !held else { return }
         held = true
+        cancelLeadIn()
         player.pause()
     }
 
@@ -493,11 +505,73 @@ final class Deck {
         resume()
     }
 
+    /// One lead-in per hand-loaded tape. Work done opening a stream or moving
+    /// to a saved position counts toward the time the door takes to close.
     private func run() {
-        guard playing, !held else { return }
+        guard playing, !held, leadIn == nil else { return }
+        if let latch, DeckSounds.enabled {
+            self.latch = nil
+            leadIn = Task { [weak self] in
+                do {
+                    try await Task.sleep(until: latch, clock: .continuous)
+                    try Task.checkCancellation()
+                    // A slow stream shouldn't leave the entire fade in an empty gap.
+                    // Bound the wait so a missing readiness callback can't block Play.
+                    let limit = ContinuousClock.now + .seconds(2)
+                    while self?.player.currentItem?.status == .unknown && .now < limit {
+                        try await Task.sleep(for: .milliseconds(40))
+                    }
+                    guard let self, !Task.isCancelled else { return }
+                    if player.currentItem?.status == .readyToPlay, await DeckSounds.shared.startHiss() {
+                        try await Task.sleep(for: .milliseconds(818))
+                        try Task.checkCancellation()
+                        // Keep the first syllable audible even on a cold open.
+                        player.volume = 0.5
+                    }
+                    guard !Task.isCancelled else { return }
+                    leadIn = nil
+                    resume()
+                } catch { return }
+            }
+            return
+        }
+        latch = nil
         player.defaultRate = Float(speed)
         player.playImmediately(atRate: Float(speed))
         updateSystem()
+    }
+
+    /// Follow actual playback, not a buffering player's wall clock.
+    private func bringUpVoice() {
+        guard player.volume < 1, voiceFade == nil else { return }
+        voiceFade = Task { [weak self] in
+            let start = ContinuousClock.now
+            for step in 1...26 {
+                let t = Double(step) / 26
+                do { try await Task.sleep(until: start + .seconds(t * 0.437), clock: .continuous) }
+                catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.player.volume = Float(0.5 + 0.5 * sin(t * .pi / 2))
+            }
+            self?.voiceFade = nil
+        }
+    }
+
+    /// Switching off deck sounds should also skip any remaining lead-in.
+    func bypassLeadIn() {
+        let starting = leadIn != nil
+        cancelLeadIn()
+        if starting { resume() }
+    }
+
+    private func cancelLeadIn() {
+        latch = nil
+        leadIn?.cancel()
+        leadIn = nil
+        voiceFade?.cancel()
+        voiceFade = nil
+        player.volume = 1
+        DeckSounds.shared.stopHiss()
     }
 
     func changeSpeed(_ rate: Double) {
@@ -551,6 +625,8 @@ final class Deck {
 
     private func go(to second: Double) {
         guard episode != nil, second.isFinite else { return }
+        let starting = leadIn != nil
+        cancelLeadIn()
         fromTheTop = false
         if let skipped, abs(second - skipped.end) > 60 { self.skipped = nil }
         var spot = duration > 0 ? min(max(0, second), duration) : max(0, second)
@@ -559,6 +635,7 @@ final class Deck {
             spot = spot >= position ? ad.end : max(0, ad.start - 5)
         }
         place(at: spot, save: true)
+        if starting { resume() }
     }
 
     private func place(at spot: Double, save shouldSave: Bool) {
@@ -816,6 +893,7 @@ final class Deck {
     }
 
     private func fail() {
+        cancelLeadIn()
         stopWinding()
         // An address can run out during a long pause. See what else there is before giving up.
         if useCopy(whatever: true) { return }
@@ -849,6 +927,7 @@ final class Deck {
     private func finish() {
         guard var item = episode, !item.completed else { return }
         stopWinding()
+        cancelLeadIn()
         let wasPlaying = playing
         item.completed = true
         item.played = Date.now.timeIntervalSince1970

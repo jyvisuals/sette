@@ -572,6 +572,7 @@ struct CassetteJacket: View {
                 }
             }
             .frame(width: width * 574 / 600, height: width * 320 / 600)
+            .overlay { TapeWear(show).jacket }
             .clipped()
             .offset(y: -width * 18 / 600)
             Image(uiImage: Self.lid).resizable()

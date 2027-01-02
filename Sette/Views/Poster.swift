@@ -226,7 +226,7 @@ extension LoadedTape {
         CassetteFace(
             image: image, title: episode.displayTitle, tint: show.tint, progress: progress, playing: false,
             speed: 1, duration: episode.duration, showName: show.title, shell: TapeStyle.shell(show),
-            hand: TapeStyle.hand(show), fill: fill, stripOpacity: strip, showsReels: reels)
+            hand: TapeStyle.hand(show), fill: fill, wear: TapeWear(show), stripOpacity: strip, showsReels: reels)
     }
 }
 

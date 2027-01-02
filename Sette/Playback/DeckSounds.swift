@@ -11,15 +11,19 @@ final class DeckSounds: @unchecked Sendable {
         /// A short burst of winding, past the ads.
         case zip
         case toggle = "switch"
+        case hiss
 
         var url: URL? { Bundle.main.url(forResource: "deck-" + rawValue, withExtension: "wav") }
         /// Well under the voices in an episode.
         var volume: Float {
+            // The mechanical controls are up 1.5 dB together. The hiss is already mixed.
+            let trim: Float = 1.1885
             switch self {
-            case .slide: 0.5
-            case .wheel: 0.45
-            case .zip: 0.5
-            default: 0.34
+            case .hiss: return 1
+            case .zip: return 0.5
+            case .slide: return 0.5 * trim
+            case .wheel: return 0.45 * trim
+            default: return 0.34 * trim
             }
         }
     }
@@ -38,8 +42,10 @@ final class DeckSounds: @unchecked Sendable {
     private var lastMove = 0.0
     private var level: Float = 1
 
+    static var enabled: Bool { UserDefaults.standard.object(forKey: setting) as? Bool ?? true }
+
     private var allowed: Bool {
-        guard UserDefaults.standard.object(forKey: Self.setting) as? Bool ?? true else { return false }
+        guard Self.enabled else { return false }
         // A click here would stop music that is playing in another app.
         return !AVAudioSession.sharedInstance().isOtherAudioPlaying
     }
@@ -58,6 +64,27 @@ final class DeckSounds: @unchecked Sendable {
             player.volume = cue.volume
             player.currentTime = start
             player.play()
+        }
+    }
+
+    /// The hiss is just the steady part of the recording, with its own 2.5 s fade.
+    /// Don't hold the episode back if the sound is unavailable.
+    func startHiss() async -> Bool {
+        await withCheckedContinuation { result in
+            queue.async { [self] in
+                guard allowed, let sound = player(.hiss) else { return result.resume(returning: false) }
+                sound.currentTime = 0
+                sound.volume = Cue.hiss.volume
+                result.resume(returning: sound.play())
+            }
+        }
+    }
+
+    func stopHiss() {
+        queue.async { [self] in
+            guard let sound = players.removeValue(forKey: .hiss), sound.isPlaying else { return }
+            sound.setVolume(0, fadeDuration: 0.035)
+            queue.asyncAfter(deadline: .now() + 0.045) { sound.stop() }
         }
     }
 

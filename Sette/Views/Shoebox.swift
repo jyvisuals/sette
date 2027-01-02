@@ -146,7 +146,8 @@ struct TurningTape<Back: View>: View {
             CassetteFace(
                 image: tape.image, title: tape.episode.displayTitle, tint: tape.show.tint, progress: tape.progress,
                 playing: playing, speed: tape.show.speed, duration: tape.episode.duration,
-                showName: tape.show.title, shell: shell, hand: TapeStyle.hand(tape.show), fill: tape.fill
+                showName: tape.show.title, shell: shell, hand: TapeStyle.hand(tape.show), fill: tape.fill,
+                wear: TapeWear(tape.show)
             )
             .frame(width: height, height: width)
             .rotationEffect(.degrees(90))

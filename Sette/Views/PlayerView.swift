@@ -378,7 +378,7 @@ struct PlayerView: View {
 
     private func tapPlay() {
         DeckSounds.shared.play(deck.playing ? .pause : .play)
-        deck.toggle()
+        model.pressPlay()
     }
 
     /// The tape turning over behind the glass, to the notes on its back.
@@ -683,7 +683,7 @@ struct PlayerView: View {
 
     private func load(_ next: (episode: Episode, show: Podcast), toward direction: Int) {
         self.direction = direction
-        model.choose(next.episode, show: next.show, open: false, autoplay: deck.playing)
+        model.choose(next.episode, show: next.show, open: false, autoplay: deck.playing, head: head)
     }
 
     /// The tape that comes after this one, or before it.

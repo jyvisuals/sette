@@ -35,9 +35,11 @@ A slight pull slides the tape out of its case as you swipe. A tap of feedback ma
 
 On iOS 26 and later the lock screen shows the recorder with its reels turning. In Low Power Mode, with Reduce Motion, or while it’s paused the picture stands still. Everywhere else, like the Dynamic Island, you see the tape by itself.
 
-Drag the reels or the time slider to hear **Slow Reel**, a sweep of the episode in the direction you’re winding. It fades when you stop moving. Only audio already on the phone is used, so sections that haven’t downloaded yet stay quiet. The skip keys keep their own clicks. Turn **Deck sounds** off in playback settings. The mechanical recordings are CC0. Their sources are in [Sources.csv](Sette/Sounds/Sources.csv).
+When you start a tape or change episodes by hand, a little hiss comes in as the door latches. The voice comes up over it and the hiss fades away. Resuming a pause and automatic advances stay immediate. Turn off **Deck sounds** to skip the lead-in.
 
-Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
+Drag the reels or the time slider to hear **Slow Reel**, a sweep of the episode in the direction you’re winding. It fades when you stop moving. Only audio already on the phone is used, so sections that haven’t downloaded yet stay quiet. The skip keys keep their own clicks. Turn **Deck sounds** off in playback settings. The mechanical clicks and clunks are CC0. Their sources are in [Sources.csv](Sette/Sounds/Sources.csv).
+
+Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. As the saved listening time for a show builds up, the shell picks up small scratches and the print wears at the corners. Wear starts at two hours and stops deepening at 100 hours. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
 
 Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. Tap the play icon on a cover to listen while leaving the recommendation in place. The plus puts one episode last in Next without following the show. A swipe left skips it. **Open show** brings up all of a show’s episodes, also when you don’t follow it. It leaves nothing behind unless you play one, put one in Next, or follow the show. When a try-out ends, the tape comes up with its tab glowing. Snap the tab off to keep the show. If you don’t, the Feed asks once. **Remix** makes a new mix, and every pick says why it’s there.
 

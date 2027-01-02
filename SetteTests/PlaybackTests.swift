@@ -346,6 +346,94 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(clock.fraction, 0.7)
     }
 
+    @MainActor func testWearFollowsTheShowAndOnlyRefreshesAtThresholds() {
+        var show = Podcast(id: "one", title: "The Notes")
+        func key() -> String { SmallTape.key(show, fill: nil, pixels: 275) }
+        let clean = key()
+        show.favorite = true
+        show.stats.lifetime = 7199
+        XCTAssertEqual(key(), clean)
+        XCTAssertEqual(TapeWear(show).strength, 0)
+        show.stats.lifetime += 1
+        let early = key()
+        XCTAssertNotEqual(early, clean)
+        show.stats.lifetime += 600
+        XCTAssertEqual(early, key())
+        show.stats.lifetime = 20 * 3600
+        XCTAssertEqual(TapeWear(show).strength, 0.5)
+        var restored = Podcast(id: "new-id", title: show.title)
+        restored.stats = show.stats
+        XCTAssertEqual(TapeWear(show), TapeWear(restored))
+        restored.title = "A different show"
+        XCTAssertNotEqual(TapeWear(show), TapeWear(restored))
+        show.stats.lifetime = 100 * 3600
+        XCTAssertEqual(TapeWear(show).strength, 1)
+        let oldest = key()
+        show.stats.lifetime *= 10
+        XCTAssertEqual(oldest, key())
+    }
+
+    @MainActor func testHissAndMechanicalLevels() throws {
+        let hiss = try AVAudioPlayer(contentsOf: XCTUnwrap(DeckSounds.Cue.hiss.url))
+        XCTAssertEqual(hiss.duration, 0.818 + 2.5, accuracy: 0.001)
+        XCTAssertEqual(DeckSounds.Cue.hiss.volume, 1)
+        XCTAssertEqual(DeckSounds.Cue.zip.volume, 0.5)
+        for cue in DeckSounds.Cue.allCases where cue != .hiss && cue != .zip {
+            let old: Float = cue == .slide ? 0.5 : (cue == .wheel ? 0.45 : 0.34)
+            XCTAssertEqual(20 * log10(cue.volume / old), 1.5, accuracy: 0.01)
+        }
+    }
+
+    @MainActor func testLeadInDoesNotConsumeSpeechOrRestartAfterPause() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: DeckSounds.setting)
+        let deck = Deck()
+        defer {
+            deck.disconnect()
+            defaults.set(previous, forKey: DeckSounds.setting)
+            try? FileManager.default.removeItem(at: url)
+        }
+        try Self.silence(url: url, seconds: 30)
+        let show = Podcast(id: "test", title: "A tape")
+        let episode = Episode(id: "test", showID: show.id, title: "Leader", published: 1, duration: 30)
+        defaults.set(true, forKey: DeckSounds.setting)
+        deck.load(episode, show: show, source: url, latchAfter: 0.1)
+        try await Task.sleep(for: .milliseconds(575))
+        XCTAssertTrue(deck.playing && deck.waiting)
+        XCTAssertEqual(deck.position, 0)
+        deck.pause()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertFalse(deck.playing)
+        XCTAssertEqual(deck.position, 0)
+        deck.load(episode, show: show, source: nil, expected: true, latchAfter: 0)
+        XCTAssertTrue(deck.supply(url, spare: nil, for: episode.id))
+        try await Task.sleep(for: .milliseconds(550))
+        XCTAssertTrue(deck.waiting)
+        XCTAssertEqual(deck.position, 0)
+        for _ in 0..<35 where deck.position < 0.6 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertGreaterThan(deck.position, 0.5)
+        XCTAssertFalse(deck.waiting)
+        deck.load(episode, show: show, source: url, latchAfter: 4)
+        try await Task.sleep(for: .milliseconds(200))
+        deck.skip(15)
+        for _ in 0..<20 where deck.position < 15.2 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertGreaterThan(deck.position, 15.1)
+        deck.load(episode, show: show, source: url, latchAfter: 4)
+        try await Task.sleep(for: .milliseconds(100))
+        defaults.set(false, forKey: DeckSounds.setting)
+        deck.load(episode, show: show, source: url, latchAfter: 4)
+        for _ in 0..<20 where deck.position < 0.2 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertGreaterThan(deck.position, 0.1)
+        XCTAssertFalse(deck.waiting)
+    }
+
     @MainActor func testEveryDeckSoundIsInTheApp() throws {
         for cue in DeckSounds.Cue.allCases {
             let url = try XCTUnwrap(cue.url, cue.rawValue)

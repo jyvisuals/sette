@@ -227,10 +227,12 @@ struct MaskingStrip: View {
     let title: String
     let hand: TapeStyle.Hand
     let scale: CGFloat
+    let wear: Double
 
     var body: some View {
         Image(uiImage: Lettering.image(title, hand: hand))
             .resizable()
+            .opacity(1 - 0.1 * wear)
             .frame(width: 440 * scale, height: 92 * scale)
             .background {
                 TornStrip()
@@ -241,6 +243,7 @@ struct MaskingStrip: View {
                                 Color(hex: "#E5D5AA"),
                             ], startPoint: .top, endPoint: .bottom)
                     )
+                    .overlay { TornStrip().fill(Color(hex: "#B16B23").opacity(0.12 * wear)) }
                     .shadow(color: .black.opacity(0.5), radius: 2 * scale, x: 0, y: 3 * scale)
             }
     }

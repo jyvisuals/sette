@@ -403,7 +403,8 @@ import XCTest
     }
 
     func testFeedPlaybackAndMotionControls() {
-        launch("-openTapeCase", "YES")
+        // Keep a previous run's selection from giving the picker and menu item the same label.
+        launch("-openTapeCase", "YES", "-tapeTransition", "Original")
         let cover = button("play.case")
         XCTAssertGreaterThan(cover.frame.width, cover.frame.height)
         let title = cover.label
@@ -429,7 +430,7 @@ import XCTest
         XCTAssertEqual(button("mini.toggle").label, "Play")
         image("Returned case")
         let key = button("mini.toggle")
-        print("small tape key", key.frame, key.isHittable, button("mini.open").frame)
+        XCTAssertGreaterThanOrEqual(key.frame.minX, button("mini.open").frame.maxX)
         key.tap()
         image("After the key")
         XCTAssertTrue(key.wait(for: \.label, toEqual: "Pause", timeout: 4))
