@@ -45,7 +45,7 @@ enum SwipeChoice: String, Identifiable {
 /// Where a swipe ends up, in parts of the row’s width.
 enum SwipeStop: Equatable {
     case shut, open, all, away
-    static let key: CGFloat = 76
+    static let key: CGFloat = 80
 
     /// `from` is where the row was, and `speed` how fast the finger left it.
     static func place(_ offset: CGFloat, speed: CGFloat = 0, from: CGFloat = 0, keys: Int, width: CGFloat) -> Self {

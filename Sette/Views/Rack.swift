@@ -135,13 +135,12 @@ private struct RackScene: View, Animatable {
                 let gone = TapeMotion.ramp(way, 0.04, 0.5)
                 Color.backgroundInk.opacity(1 - TapeMotion.ramp(way, 0.36, 0.72))
                 ForEach(move.pages.indices, id: \.self) { index in
-                    Snapshot(view: move.pages[index])
-                        .offset(y: (index == 0 ? -26 : 64) * gone).opacity(1 - gone)
+                    page(index).offset(y: (index == 0 ? -26 : 64) * gone).opacity(1 - gone)
                 }
             } else {
                 let here = TapeMotion.ramp(way, 0.4, 0.9)
                 ForEach(move.pages.indices, id: \.self) { index in
-                    Snapshot(view: move.pages[index]).offset(y: 46 * (1 - here)).opacity(here)
+                    page(index).offset(y: 46 * (1 - here)).opacity(here)
                 }
             }
             ZStack(alignment: .topLeading) {
@@ -159,15 +158,19 @@ private struct RackScene: View, Animatable {
             .shadow(color: .black.opacity(0.6 * sin(.pi * min(1, way * 1.05))), radius: 16, y: 12)
         }
     }
+
+    /// As large as the whole screen. This only reaches down to the recorder, and squeezing one would stretch it.
+    private func page(_ index: Int) -> some View {
+        let view = move.pages[index]
+        return Snapshot(view: view).frame(width: view.bounds.width, height: view.bounds.height)
+            .offset(x: -origin.x, y: -origin.y)
+    }
 }
 
 private struct Snapshot: UIViewRepresentable {
     let view: UIView
     func makeUIView(context: Context) -> UIView { view }
     func updateUIView(_ view: UIView, context: Context) {}
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
-        proposal.width == nil ? uiView.bounds.size : proposal.replacingUnspecifiedDimensions(by: uiView.bounds.size)
-    }
 }
 
 /// What the back button of a page does instead. A swipe still slides the page away.
