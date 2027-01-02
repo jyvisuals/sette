@@ -216,12 +216,12 @@ struct PlayerView: View {
             .accessibilityLabel(timeLabel)
             .accessibilityHint(scrubber ? "Hide scrubber" : "Show elapsed time and scrubber")
         }
+        // Or the counter would take up the whole panel for VoiceOver.
+        .accessibilityElement(children: .contain)
         .foregroundStyle(Color.cream)
         .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
         .contentShape(Rectangle())
         .simultaneousGesture(away)
-        // Or the counter would take up the whole panel for VoiceOver.
-        .accessibilityElement(children: .contain)
     }
 
     /// Up or down takes the whole recorder along, and what was there before is still there.
