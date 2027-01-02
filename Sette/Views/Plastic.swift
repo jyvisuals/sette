@@ -13,6 +13,8 @@ enum TapeStyle {
     struct Hand: Equatable {
         let font: String
         let ink: Color
+        /// The pen they take for dark card.
+        let gel: Color
         /// Size in the 505 × 800 space of an upright tape.
         let size: CGFloat
         /// Line height, as a multiple of the size.
@@ -20,11 +22,15 @@ enum TapeStyle {
     }
 
     static let hands = [
-        Hand(font: "CaveatBrush-Regular", ink: Color(hex: "#132C5B"), size: 40, leading: 1.02),
-        Hand(font: "PermanentMarker-Regular", ink: Color(hex: "#1C191F"), size: 32, leading: 1.12),
-        Hand(font: "PatrickHand-Regular", ink: Color(hex: "#1E4034"), size: 40, leading: 1.02),
-        Hand(font: "Kalam-Bold", ink: Color(hex: "#1D3A86"), size: 32, leading: 1.16),
-        Hand(font: "GochiHand-Regular", ink: Color(hex: "#8A1E2C"), size: 41, leading: 0.98),
+        Hand(
+            font: "CaveatBrush-Regular", ink: Color(hex: "#132C5B"), gel: Color(hex: "#A8C3F4"), size: 40, leading: 1.02),
+        Hand(
+            font: "PermanentMarker-Regular", ink: Color(hex: "#1C191F"), gel: .cream, size: 32, leading: 1.12),
+        Hand(
+            font: "PatrickHand-Regular", ink: Color(hex: "#1E4034"), gel: Color(hex: "#A9DCC0"), size: 40, leading: 1.02),
+        Hand(font: "Kalam-Bold", ink: Color(hex: "#1D3A86"), gel: .ballpoint, size: 32, leading: 1.16),
+        Hand(
+            font: "GochiHand-Regular", ink: Color(hex: "#8A1E2C"), gel: Color(hex: "#FFA99D"), size: 41, leading: 0.98),
     ]
     /// Mustard, brick, sand, rust and plum once they are matte.
     private static let box = ["#FFBE34", "#EF4559", "#F1E2C4", "#FF7642", "#A32A60"]

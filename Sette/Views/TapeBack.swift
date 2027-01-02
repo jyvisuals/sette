@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The other side of the tape, with the show notes written on its label.
+/// The other side of the tape, with the show notes written on its label. It’s dark card, easy on the eyes at night.
 struct TapeBack: View {
     @Environment(Session.self) private var model
     let episode: Episode
@@ -13,7 +13,6 @@ struct TapeBack: View {
     @ScaledMetric(relativeTo: .title2) private var heading = 1.0
 
     private var hand: TapeStyle.Hand { TapeStyle.hand(show) }
-    private static let ink = Color(hex: "#2B2735")
 
     var body: some View {
         GeometryReader { proxy in
@@ -30,9 +29,9 @@ struct TapeBack: View {
                     top
                     notes
                 }
-                .background(Color(hex: "#FFF6DF"))
+                .background(Color.shell)
                 .clipShape(paper)
-                .overlay { paper.strokeBorder(.black.opacity(0.5), lineWidth: 1) }
+                .overlay { paper.strokeBorder(.white.opacity(0.1)) }
                 .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                 .padding(.horizontal, proxy.size.width * 0.052)
                 .padding(.vertical, proxy.size.height * 0.038)
@@ -56,7 +55,7 @@ struct TapeBack: View {
                 } label: {
                     Text(show.title).underline().lineLimit(2).multilineTextAlignment(.leading)
                         .font(.custom("PatrickHand-Regular", fixedSize: writing))
-                        .foregroundStyle(Color(hex: "#1D3A86"))
+                        .foregroundStyle(Color.ballpoint)
                         .frame(minHeight: 32, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -65,9 +64,9 @@ struct TapeBack: View {
                 HStack(spacing: 10) {
                     if episode.published > 0 {
                         Text(Date(timeIntervalSince1970: episode.published).formatted(.dateTime.month().day().year()))
-                            .foregroundStyle(Self.ink.opacity(0.72))
+                            .foregroundStyle(Color.quieter)
                     }
-                    if loading { ProgressView().controlSize(.small).tint(Self.ink) }
+                    if loading { ProgressView().controlSize(.small).tint(Color.cream) }
                 }
                 .font(.custom("PatrickHand-Regular", fixedSize: writing * 0.9))
                 if !guest.isEmpty {
@@ -76,7 +75,7 @@ struct TapeBack: View {
                     } label: {
                         Text("More with \(guest)").underline().multilineTextAlignment(.leading)
                             .font(.custom("PatrickHand-Regular", fixedSize: writing))
-                            .foregroundStyle(Color(hex: "#1D3A86"))
+                            .foregroundStyle(Color.ballpoint)
                             .frame(minHeight: 32, alignment: .leading).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -84,9 +83,9 @@ struct TapeBack: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text("B").font(.system(size: 18, weight: .heavy)).foregroundStyle(Color.cream)
+            Text("B").font(.system(size: 18, weight: .heavy)).foregroundStyle(Color.shell)
                 .frame(width: 29, height: 29)
-                .background(Self.ink, in: RoundedRectangle(cornerRadius: 5))
+                .background(Color.cream, in: RoundedRectangle(cornerRadius: 5))
                 .accessibilityHidden(true)
         }
         .padding(.leading, 14).padding(.trailing, 11).padding(.top, 10).padding(.bottom, 6)
@@ -99,7 +98,7 @@ struct TapeBack: View {
                 if Notes.plain(episode.notes).isEmpty {
                     Text(loading ? "" : "No notes for this episode.")
                         .font(.custom("PatrickHand-Regular", fixedSize: writing))
-                        .foregroundStyle(Self.ink.opacity(0.75)).frame(minHeight: pitch, alignment: .bottom)
+                        .foregroundStyle(Color.quieter).frame(minHeight: pitch, alignment: .bottom)
                 } else {
                     PaperText(
                         key: "\(writing) \(episode.duration) \(episode.notes)",
@@ -112,7 +111,7 @@ struct TapeBack: View {
                     Link(destination: url) {
                         Text("Episode website").underline()
                             .font(.custom("PatrickHand-Regular", fixedSize: writing))
-                            .foregroundStyle(Color(hex: "#1D3A86"))
+                            .foregroundStyle(Color.ballpoint)
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
@@ -137,7 +136,7 @@ private struct RuledLines: View {
             for y in stride(from: pitch - 1, to: size.height, by: pitch) {
                 lines.addRect(CGRect(x: 0, y: y, width: size.width, height: 0.8))
             }
-            context.fill(lines, with: .color(Color(hex: "#46689A").opacity(0.3)))
+            context.fill(lines, with: .color(Color.ballpoint.opacity(0.17)))
         }
         .accessibilityHidden(true)
     }
@@ -224,7 +223,7 @@ enum NoteWriting {
             string: text,
             attributes: [
                 .font: UIFont(name: hand.font, size: size) ?? .systemFont(ofSize: size, weight: .bold),
-                .paragraphStyle: paragraph, .foregroundColor: UIColor(hand.ink),
+                .paragraphStyle: paragraph, .foregroundColor: UIColor(hand.gel),
             ])
     }
 
@@ -254,14 +253,14 @@ enum NoteWriting {
 
     static func attributed(_ source: String, duration: Double, size: CGFloat, pitch: CGFloat) -> NSAttributedString {
         let (text, links) = links(in: source)
-        let blue = UIColor(Color(hex: "#1D3A86"))
+        let blue = UIColor(Color.ballpoint)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = pitch
         paragraph.maximumLineHeight = pitch
         let font = UIFont(name: "PatrickHand-Regular", size: size) ?? .systemFont(ofSize: size)
         let result = NSMutableAttributedString(
             string: text,
-            attributes: [.font: font, .paragraphStyle: paragraph, .foregroundColor: UIColor(Color(hex: "#2B2735"))])
+            attributes: [.font: font, .paragraphStyle: paragraph, .foregroundColor: UIColor(Color.paper)])
         let all = NSRange(location: 0, length: result.length)
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             for match in detector.matches(in: text, range: all) {
@@ -275,7 +274,7 @@ enum NoteWriting {
         where result.attribute(.link, at: range.location, effectiveRange: nil) == nil {
             if let url = URL(string: "\(scheme):\(Int(seconds))") {
                 result.addAttributes(
-                    [.link: url, .foregroundColor: UIColor(Color(hex: "#A32A60"))], range: range)
+                    [.link: url, .foregroundColor: UIColor(Color.tapeYellow)], range: range)
             }
         }
         return result
