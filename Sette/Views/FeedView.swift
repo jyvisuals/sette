@@ -49,6 +49,7 @@ struct FeedView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
                 if model.linking || !model.showsToLink.isEmpty { LinkPanel() }
+                ForEach(model.shelf.unanswered.prefix(3)) { KeepCard(show: $0) }
                 if !model.shelf.previousQueue.isEmpty && !model.feed.contains(where: { $0.id == .next }) {
                     priorQueue
                 }
@@ -123,12 +124,65 @@ struct FeedView: View {
     }
 }
 
+/// A show whose tape ended when nobody was looking. It waits here for an answer.
+private struct KeepCard: View {
+    @Environment(Session.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let show: Podcast
+
+    var body: some View {
+        HStack(spacing: 13) {
+            if !typeSize.isAccessibilitySize {
+                Button { model.navigate(.show(show.id)) } label: { TapeCase(show: show, width: 98) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open \(show.title)")
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(show.title).font(show.lettering(.footnote, .bold))
+                        .foregroundStyle(TapeStyle.matte(show.tint).blended(with: .white, amount: 0.62))
+                    Text("You heard one to the end. Keep this show?").font(show.lettering(.callout, .semibold))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 9) {
+                    Button("Keep") { model.answer(show, keep: true) }.buttonStyle(SetteButton(primary: true))
+                        .accessibilityLabel("Keep \(show.title)")
+                        .accessibilityIdentifier("feed.keep")
+                    Button("Let go") { model.answer(show, keep: false) }.buttonStyle(SetteButton())
+                        .accessibilityLabel("Let go of \(show.title)")
+                        .accessibilityIdentifier("feed.letgo")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10).padding(.leading, typeSize.isAccessibilitySize ? 14 : 10).padding(.trailing, 13)
+        .background(Color.shell, in: RoundedRectangle(cornerRadius: 7))
+        .overlay {
+            RoundedRectangle(cornerRadius: 7).strokeBorder(
+                Color.cream.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+        }
+        .padding(.top, 6)
+    }
+}
+
 /// Keep progress changes local so the list and its in-flight refresh stay mounted.
 private struct FeedRefreshStatus: View {
     @Environment(Session.self) var model
 
     var body: some View {
-        if model.refreshing && !model.quietRefresh {
+        if model.offline {
+            Button { model.setPage(.filter) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "wifi.slash").font(.caption)
+                    Text("No connection. See what’s on this phone").font(.footnote.weight(.semibold))
+                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.7)
+                }
+                .foregroundStyle(Color.cream)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .padding(.horizontal, 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else if model.refreshing && !model.quietRefresh {
             HStack {
                 ProgressView().controlSize(.mini)
                 Text(model.refreshStatus).font(.caption).foregroundStyle(Color.quieter)

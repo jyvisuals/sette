@@ -497,7 +497,13 @@ struct CaseReturn: View {
     @Environment(Session.self) private var model
     let tape: LoadedTape
     let targets: CaseTargets
-    @State private var start = Date.now
+    @State private var start: Date
+
+    init(tape: LoadedTape, targets: CaseTargets, head: Double) {
+        self.tape = tape
+        self.targets = targets
+        _start = State(initialValue: Date.now.addingTimeInterval(-head))
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -505,20 +511,22 @@ struct CaseReturn: View {
             let mini =
                 targets.mini.map { geo[$0] }
                 ?? CGRect(
-                    x: 21, y: geo.size.height - 117, width: MiniPlayer.tapeWidth,
-                    height: MiniPlayer.tapeWidth * CaseLid.aspect)
+                    x: 16, y: geo.size.height - 120, width: 92, height: 59)
+            // Everything above the bar, on a page that doesn’t say where its list begins.
+            let open = CGRect(x: 0, y: 50, width: geo.size.width, height: max(0, mini.midY - RecorderBar.height / 2 - 50))
+            // A row under another page can’t take a case back.
             let destination = CaseTargets.destination(
-                row: targets.row.map { geo[$0] }, viewport: targets.viewport.map { geo[$0] } ?? .zero, mini: mini)
+                row: model.path.isEmpty ? targets.row.map { geo[$0] } : nil,
+                viewport: targets.viewport.map { geo[$0] } ?? open, mini: mini)
             PlayerView(
                 landing: CaseLanding(
                     tape: tape,
                     frame: destination.offsetBy(dx: origin.x, dy: origin.y), start: start,
                     printed: destination != mini)
             )
-            .onChange(of: destination == mini, initial: true) { _, inMini in
-                model.stowedID = inMini ? tape.episode.id : nil
-            }
+            .onChange(of: destination == mini, initial: true) { _, low in model.stowing = low }
         }
+        .onAppear { model.returnHead = 0 }
         .task {
             do {
                 try await DeckFeel.perform(CaseTransfer.returnCues, from: start)
@@ -526,6 +534,7 @@ struct CaseReturn: View {
                     for: .seconds(max(0, CaseTransfer.returnDuration - Date.now.timeIntervalSince(start))))
             } catch { return }
             model.returning = nil
+            model.stowing = false
         }
     }
 }

@@ -19,13 +19,13 @@ The checked-in project is ready to use. If you change targets or add source file
 
 In Feed or Filter, tap the horizontal case or episode title to play it. Tap the show name to open the show. Swipe right to put it next, farther right to send it to the end of Next, or left to remove it. Touch and hold to mark an episode played, download it, and more. Active shows refresh when you open the app, at most once an hour, and occasionally in the background. Pull down on Feed to refresh them now, or refresh all linked subscriptions in the Shows menu.
 
-The reels in each case show how far you’ve listened. Tape moves from left to right as the episode plays. The mini-player keeps the same cassette behind glass. Tap its key to play or pause, or tap the title to open the player.
+The reels in each case show how far you’ve listened. Tape moves from left to right as the episode plays. The top of the recorder stands behind the tabs, with the tape that’s in it behind a small window. Press its key to play or pause. Tap it or pull it up to bring out the whole player.
 
 In **Shows**, tap a spine to open the show. The icon beside search switches between the cassette shelf and the listening stats list. Sette remembers your choice and uses the list at accessibility text sizes.
 
-The player is a shoebox tape recorder. The cassette stands on its end, so drag down on the reels to wind ahead or up to rewind. A quick flick on the reels skips 30 seconds ahead or 15 seconds back. A vertical swipe outside the reels returns to Feed. Swipe left for the next tape or right to turn it over for show notes. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject returns to Feed with playback and the queue intact.
+The player is a shoebox tape recorder. The cassette stands on its end, so drag down on the reels to wind ahead or up to rewind. A quick flick on the reels skips 30 seconds ahead or 15 seconds back. A vertical swipe outside the reels puts the player away, back to what you had open. Swipe left for the next tape or right to turn it over for show notes. Tap the tape to play or pause, or tap the minute counter for the slider. Switching tapes preserves pause and follows the Feed order from when you opened the player. Eject puts the player away too, and lays the tape back in its case. Playback and the queue stay as they were.
 
-In **Playback**, **Tape motion** changes how the next cassette arrives. Choose **Twin decks** for a pan in the direction of your swipe, **Tape drawer** for a sliding tray, **Flip changer** for a half turn, or **Original** for the hinged door. **Open case** controls both loading and ejecting. Eject returns the cassette to its current spot in Feed. If the episode isn’t visible, the case closes in the mini-player without scrolling or adding a recommendation. Reduce Motion skips these transitions.
+In **Playback**, **Tape motion** changes how the next cassette arrives. Choose **Twin decks** for a pan in the direction of your swipe, **Tape drawer** for a sliding tray, **Flip changer** for a half turn, or **Original** for the hinged door. **Open case** controls both loading and ejecting. Eject returns the cassette to its spot in the list you left. If the episode isn’t visible there, the tape goes to the window in the bar, without scrolling or adding a recommendation. Reduce Motion skips these transitions.
 
 On the back of the tape, tap the show’s name to open it or a time in the notes to jump there. Swipe either way across the notes to turn the tape back over.
 
@@ -37,7 +37,13 @@ Drag the reels or the time slider to hear **Slow Reel**, a quiet sweep of the ep
 
 Each show keeps its own tape and handwriting. Black, colored and clear shells are all in the mix. Detailed covers fill the label. To change how a cover sits on its tape, open the show and choose **Adjust tape art**.
 
-Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. Tap the play icon on a cover to listen while leaving the recommendation in place. **Try it** saves one episode without following the show. **Skip** dismisses it.
+Filter understands phrases like “30 minutes, light” and “an hour, serious.” Discover ranks a small, curated directory locally. Tap the play icon on a cover to listen while leaving the recommendation in place. **Try it** saves one episode without following the show. **Skip** dismisses it. When a try-out ends, the tape comes up with its tab glowing. Snap the tab off to keep the show. If you don’t, the Feed asks once. **Remix** makes a new mix, and every pick says why it’s there.
+
+Downloads finish with the phone locked. The first five episodes in Next save themselves over Wi-Fi and make room again once you’ve heard them, unless you turn off **Save what’s in Next** in Downloads. **On this phone** in Filter shows what plays without a connection.
+
+When a show goes quiet, its page says since when, and whether the feed or the show stopped.
+
+Once a week Sette puts a copy of the library in Files, under **On My iPhone → Sette**, and keeps the last four. **Save a copy** in the Shows menu makes one right away. Open a copy on another phone, or use **Import history**, to bring everything back. A copy can include private feed addresses and your listening history, so share it with care.
 
 ## Optional private conversion
 

@@ -35,6 +35,7 @@ struct ShowsView: View {
                     Menu {
                         Button("Add a show", systemImage: "plus") { model.addingShow = true }
                         Button("Import history", systemImage: "square.and.arrow.down") { model.showImporter = true }
+                        Button("Save a copy", systemImage: "square.and.arrow.up") { Task { await model.saveCopy() } }
                         Button("Downloads", systemImage: "arrow.down.circle") { model.navigate(.downloads) }
                         Button("Refresh all feeds", systemImage: "arrow.clockwise") {
                             Task { await model.refresh(all) }
@@ -466,6 +467,20 @@ struct ShowView: View {
                         }
                         Spacer(minLength: 2)
                     }.padding(.horizontal, 4).padding(.bottom, 10).accessibilityIdentifier("show.header")
+                    if let silence = model.silence(of: show) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.footnote)
+                            Text(silence).font(.footnote.weight(.semibold))
+                            Spacer(minLength: 4)
+                            Button("Try again") { Task { await model.refresh([show]) } }
+                                .font(.footnote.bold()).frame(minHeight: 44).disabled(model.refreshing)
+                        }
+                        .foregroundStyle(Color.cream)
+                        .padding(.horizontal, 13)
+                        .background(Color.shell, in: RoundedRectangle(cornerRadius: 9))
+                        .padding(.bottom, 8)
+                        .accessibilityIdentifier("show.silence")
+                    }
                     if show.feed.isEmpty {
                         Button("Link an RSS feed", systemImage: "link") {
                             model.linkingShow = show
@@ -568,10 +583,22 @@ struct GuestView: View {
 
 struct DownloadsView: View {
     @Environment(Session.self) var model
+    @AppStorage(Downloads.setting) private var saveNext = true
     @State private var saved: [Episode] = []
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 3) {
+                Toggle(isOn: $saveNext) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Save what’s in Next").font(.subheadline.bold())
+                        Text("The first \(Downloads.ahead), over Wi-Fi. They’re cleared once you’ve heard them.")
+                            .font(.footnote).foregroundStyle(Color.quieter)
+                    }
+                }
+                .tint(Color.tapeYellow)
+                .padding(13).background(Color.shell, in: RoundedRectangle(cornerRadius: 9))
+                .padding(.vertical, 8)
+                .onChange(of: saveNext) { model.stockUp() }
                 ForEach(saved) { item in
                     if let show = model.shelf.shows[item.showID] { EpisodeCard(episode: item, show: show) }
                 }

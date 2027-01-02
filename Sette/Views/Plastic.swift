@@ -106,12 +106,60 @@ struct TapeBody: View {
 /// The narrow top edge that shows while the door is open.
 struct TapeEdge: View {
     let shell: TapeStyle.Shell
+    /// The tab at the top is gone. That’s how people kept a recording.
+    var snapped = false
+    var body: some View {
+        Group {
+            switch shell {
+            case .black: CassetteSpine()
+            case .solid(let color), .clear(let color):
+                CassetteSpine().grayscale(1).brightness(0.36).contrast(3.85).colorMultiply(color)
+            }
+        }
+        .overlay {
+            if snapped {
+                Canvas { g, size in
+                    g.scaleBy(x: size.width / 800, y: size.height / 82)
+                    let tab = TapeHinge.recordTab
+                    let hole = Path(roundedRect: tab, cornerRadius: 4)
+                    g.fill(
+                        hole,
+                        with: .linearGradient(
+                            Gradient(colors: [.black, Color(hex: "#17141A")]),
+                            startPoint: CGPoint(x: 0, y: tab.minY), endPoint: CGPoint(x: 0, y: tab.maxY)))
+                    g.stroke(hole, with: .color(.black), lineWidth: 2)
+                }
+            }
+        }
+    }
+}
+
+/// The tab on its own: a sliver of the shell with ridges for a fingernail.
+struct SnappedTab: View {
+    let shell: TapeStyle.Shell
+
+    private var color: Color {
+        switch shell {
+        case .black: Color(hex: "#3B373D")
+        case .solid(let color), .clear(let color): color
+        }
+    }
 
     var body: some View {
-        switch shell {
-        case .black: CassetteSpine()
-        case .solid(let color), .clear(let color):
-            CassetteSpine().grayscale(1).brightness(0.36).contrast(3.85).colorMultiply(color)
+        let color = color
+        Canvas { g, size in
+            let body = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3)
+            g.fill(
+                body,
+                with: .linearGradient(
+                    Gradient(colors: [color.blended(with: .white, amount: 0.3), color, color.blended(with: .black, amount: 0.3)]),
+                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+            for n in 0..<6 {
+                let y = size.height * (0.2 + 0.12 * CGFloat(n))
+                let ridge = CGRect(x: size.width * 0.2, y: y, width: size.width * 0.6, height: max(1, size.height * 0.045))
+                g.fill(Path(roundedRect: ridge, cornerRadius: 1), with: .color(.black.opacity(0.5)))
+            }
+            g.stroke(body, with: .color(.black.opacity(0.55)), lineWidth: 1)
         }
     }
 }

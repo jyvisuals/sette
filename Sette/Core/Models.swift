@@ -1,6 +1,14 @@
 import Foundation
 
-struct Podcast: Identifiable, Hashable, Sendable {
+/// Whether a show that Discover brought is here to stay.
+enum Trial: Int, Codable, Sendable {
+    case none
+    /// One of its tapes ended, and nobody has said yet whether to keep it. Its new episodes come in all the same.
+    case asked
+    case kept
+}
+
+struct Podcast: Identifiable, Hashable, Codable, Sendable {
     let id: String
     var title: String
     var author = ""
@@ -19,6 +27,9 @@ struct Podcast: Identifiable, Hashable, Sendable {
     var speed = 1.0
     var intro = 0
     var lastPublished: TimeInterval = 0
+    var trial = Trial.none
+    /// When its feed last answered.
+    var refreshed: TimeInterval = 0
     var stats = ListeningStats()
 
     var shortName: String {
@@ -29,7 +40,8 @@ struct Podcast: Identifiable, Hashable, Sendable {
     }
 
     func trying(at now: Double) -> Bool {
-        stats.listens < 3 && (added > now - 30 * .day || stats.lastPlayed > now - 180 * .day)
+        trial != .kept && stats.listens < 3
+            && (added > now - 30 * .day || stats.lastPlayed > now - 180 * .day)
     }
 
     func asleep(at now: Double) -> Bool {
@@ -60,7 +72,7 @@ extension Double {
     }
 }
 
-struct ListeningStats: Sendable, Hashable {
+struct ListeningStats: Codable, Sendable, Hashable {
     var lastPlayed = 0.0
     var lifetime = 0.0
     var recent = 0.0
@@ -93,7 +105,7 @@ struct ListeningStats: Sendable, Hashable {
     }
 }
 
-struct Episode: Identifiable, Hashable, Sendable {
+struct Episode: Identifiable, Hashable, Codable, Sendable {
     let id: String
     var showID: String
     var title: String
@@ -173,6 +185,11 @@ struct Shelf: Sendable {
     var dismissed: Set<String> = []
     var total = 0
     var subscriptions: [Podcast] { shows.values.filter(\.subscribed).sorted { $0.outranks($1) } }
+    /// Shows whose tape ended when nobody was looking, newest first.
+    var unanswered: [Podcast] {
+        shows.values.filter { $0.trial == .asked && $0.subscribed }
+            .sorted { ($0.stats.lastPlayed, $0.id) > ($1.stats.lastPlayed, $1.id) }
+    }
     var isEmpty: Bool { shows.isEmpty && episodes.isEmpty }
 }
 
@@ -221,7 +238,8 @@ enum Ranking {
                 kind = .resume
             } else if episode.archived {
                 continue
-            } else if age < 7 * .day {
+            } else if episode.sample || age < 7 * .day {
+                // A tried one is new to the listener, whatever its date.
                 kind = .week
             } else if age < 30 * .day {
                 kind = .month
@@ -244,6 +262,7 @@ enum Ranking {
             }
             let repeats = Set(entries.lazy.filter(\.episode.isRerun).map(\.id))
             entries.sort {
+                if $0.episode.sample != $1.episode.sample { return $0.episode.sample }
                 if repeats.contains($0.id) != repeats.contains($1.id) { return !repeats.contains($0.id) }
                 if $0.show.id != $1.show.id { return $0.show.outranks($1.show) }
                 if $0.episode.published != $1.episode.published { return $0.episode.published > $1.episode.published }

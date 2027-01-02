@@ -47,6 +47,7 @@ final class Session {
     var path: [Destination] = []
     var playerPath: [Destination] = []
     var playerVisible = false
+    let lift = RecorderLift()
     var showImporter = false
     var addingShow = false
     var linkingShow: Podcast?
@@ -80,6 +81,16 @@ final class Session {
             let before = self.shelf.episodes[episode.id]
             let speed = self.deck.speed
             let crossed = before?.qualifiesForResume(speed: speed) != episode.qualifiesForResume(speed: speed)
+            if before == nil, episode.position > 120, self.shelf.shows[episode.showID] == nil,
+                let pick = self.picks.first(where: { $0.episode.id == episode.id })
+            {
+                // Played straight from Discover. Past a taste, it’s his.
+                self.enqueue {
+                    try await $0.decide(pick, tryIt: true)
+                    try await $0.saveProgress(episode)
+                }
+                return
+            }
             self.enqueue({ try await $0.saveProgress(episode) }, reload: force || crossed || before?.played == 0)
         }
         deck.onEnd = { [weak self] item, autoplay in self?.finished(item, autoplay: autoplay) }
@@ -87,6 +98,7 @@ final class Session {
             guard let self, playerVisible, UIApplication.shared.applicationState == .active else { return }
             DeckSounds.shared.play(.forward)
         }
+        downloads.tell = { [weak self] text in self?.notify(text) }
         deck.onWake = { [weak self] in
             guard let self, let episode = deck.episode, let show = deck.show else { return }
             play(episode, show: show, autoplay: true)
@@ -100,11 +112,34 @@ final class Session {
             guard !SimulatorFixtures.enabled else { return }
         #endif
         deck.connect()
+        downloads.connect()
+        Signal.shared.listen { [weak self] in
+            Task { @MainActor in self?.connectionChanged() }
+        }
         Task {
             guard let (episode, show) = try? await library.lastTape(), deck.episode == nil else { return }
             deck.park(episode, show: show)
             showCover(show)
         }
+    }
+
+    /// No connection, so only what’s on the phone will play.
+    private(set) var offline = false
+
+    private func connectionChanged() {
+        offline = !Signal.shared.connected
+        stockUp()
+    }
+
+    /// Save what’s next, and clear what has been heard.
+    func stockUp() {
+        guard ready, !offlineFixture else { return }
+        downloads.stock(shelf.next.compactMap { shelf.episodes[$0] }, playing: deck.currentID)
+    }
+
+    /// Plays without a connection: saved, or still around from the last time.
+    func isHere(_ episode: Episode) -> Bool {
+        downloads.saved.contains(episode.id) || EpisodeCopy.file(episode.id) != nil
     }
 
     /// For the lock screen and the car, also when the player is closed.
@@ -128,11 +163,23 @@ final class Session {
         #endif
         await reload()
         ready = true
+        stockUp()
         #if targetEnvironment(simulator)
             if offlineFixture {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-show-player"), let item = feed.first?.visible.first {
                     choose(item.episode, show: item.show, byHand: false)
+                }
+                if let place = args.dropFirst(1 + (args.firstIndex(of: "-recorder") ?? args.count)).first.flatMap(Double.init),
+                    let item = feed.first?.visible.first
+                {
+                    choose(item.episode, show: item.show, open: false, byHand: false)
+                    lift.pose(place)
+                }
+                if args.contains("-show-question"), let pick = picks.first {
+                    choose(pick.episode, show: pick.show, byHand: false)
+                    try? await Task.sleep(for: .seconds(1.5))
+                    deck.complete()
                 }
                 if args.contains("-show-filter") { page = .filter }
                 if args.contains("-show-shows") { showsMode = true }
@@ -150,6 +197,7 @@ final class Session {
             shelf = data
             feed = ranked
             revision += 1
+            stockUp()
             if !offlineFixture && !data.isEmpty {
                 guestIndex?.cancel()
                 let cards = Array(ranked.flatMap(\.visible).prefix(32))
@@ -160,7 +208,52 @@ final class Session {
                     } catch {}
                 }
             }
-        } catch { importError = error.localizedDescription }
+        } catch {
+            if (error as? LibraryError)?.isDamage == true {
+                damaged = true
+            } else {
+                importError = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Copies
+
+    /// The library can’t be read any more. The last copy can take its place.
+    var damaged = false
+    /// A copy that’s ready to go somewhere.
+    var sharing: LibraryCopies.Copy?
+    @ObservationIgnored private var copying = false
+
+    func saveCopy() async {
+        guard !copying, !offlineFixture else { return }
+        copying = true
+        defer { copying = false }
+        notify("Making a copy…")
+        await waitForWrites()
+        let file = library.file
+        do {
+            let url = try await Task.detached(priority: .userInitiated) { try LibraryCopies.make(of: file) }.value
+            sharing = LibraryCopies.Copy(url: url, date: .now)
+        } catch { notify("Couldn’t make a copy. Check the available space and try again.") }
+    }
+
+    /// Once a week, quietly.
+    private func copyIfDue() async {
+        guard ready, !copying, !offlineFixture, !shelf.isEmpty, LibraryCopies.isDue() else { return }
+        copying = true
+        defer { copying = false }
+        let file = library.file
+        _ = await Task.detached(priority: .utility) { try? LibraryCopies.make(of: file) }.value
+    }
+
+    /// Nil starts over with an empty library.
+    func restore(_ copy: LibraryCopies.Copy?) async {
+        do {
+            try await library.restore(from: copy?.url)
+            await reload()
+            if copy != nil { notify("Your library is back") }
+        } catch { importError = "That copy couldn’t be opened. Choose another one in Files with Import history." }
     }
 
     /// Keep quick successive taps, saves and undos in the same order across actor hops.
@@ -173,7 +266,7 @@ final class Session {
                 try await operation(library)
                 if shouldReload { await reload() }
             } catch {
-                notify(error.localizedDescription)
+                if (error as? LibraryError)?.isDamage != true { notify(error.localizedDescription) }
                 await reload()
             }
         }
@@ -192,6 +285,9 @@ final class Session {
             picks = []
             triedDiscovery = false
             discoveryDay = nil
+            path = []
+            page = .feed
+            showsMode = false
             eject()
             notify("\(counts.subscriptions) shows · \(counts.episodes.formatted()) episodes")
         } catch {
@@ -231,11 +327,12 @@ final class Session {
         page = tab
     }
 
-    /// The player holds its own copy of a show, from before its cover color was learned.
+    /// The player holds its own copy of a show, from before its cover color was learned or it was kept.
     func colored(_ show: Podcast) -> Podcast {
-        guard let color = shelf.shows[show.id]?.coverColor, color != show.coverColor else { return show }
+        guard let known = shelf.shows[show.id] else { return show }
         var show = show
-        show.coverColor = color
+        show.coverColor = known.coverColor
+        show.trial = known.trial
         return show
     }
 
@@ -248,25 +345,34 @@ final class Session {
     }
 
     var returning: LoadedTape?
-    var stowedID: String?
+    /// It’s on its way to the window in the bar.
+    var stowing = false
+    /// The door was open already, with the tape popped up. The way back starts from there.
+    @ObservationIgnored var returnHead = 0.0
 
+    /// The tape goes back in its case, and the page that was there before is still there.
     func eject(returning tape: LoadedTape? = nil) {
         returning = tape
-        stowedID = nil
+        question = nil
         playerPath = []
-        path = []
-        page = .feed
-        showsMode = false
         playerVisible = false
         tapeOut = true
     }
 
-    /// Put the player away and look at the Feed. The tape stays in the deck, and keeps playing.
-    func showFeed() {
-        path = []
-        page = .feed
-        showsMode = false
+    /// Put the player away and go on where the listener was. The tape stays in the deck, and keeps playing.
+    func putAway() {
+        question = nil
         playerVisible = false
+    }
+
+    /// A finger let go of the open recorder. Far or fast enough, and it goes; otherwise it falls back into place.
+    func letGo(_ move: CGSize, flung: CGSize) {
+        if TapeStroke.leaves(move, flung: flung) {
+            lift.upward = move.height < 0
+            putAway()
+        } else {
+            lift.fallBack()
+        }
     }
 
     @ObservationIgnored var pickup: CasePickup?
@@ -387,7 +493,10 @@ final class Session {
         let oldLegacy = shelf.previousQueue
         if let current = deck.episode, current.id == item.id, let show = deck.show, !current.completed {
             let wasPlaying = deck.playing
+            // Marking a tape as played after a few minutes isn’t hearing it out.
+            marking = current.fraction < 0.7
             deck.complete()
+            marking = false
             if deck.episode?.id == current.id { playerVisible = false }
             notify("Finished") { [weak self] in
                 guard let self else { return }
@@ -419,17 +528,95 @@ final class Session {
         }
     }
 
+    /// The show whose tape just ended with someone watching. The recorder asks whether to keep it.
+    struct Question: Equatable {
+        let show: Podcast
+        /// Three listens have answered it already.
+        var kept = false
+    }
+    private(set) var question: Question?
+    @ObservationIgnored private var marking = false
+
+    /// A show from Discover goes on trial when one of its tapes has ended: its new episodes come in, and there
+    /// is something to ask. After three listens it stays.
+    private func tryOut(after episode: Episode) -> Question? {
+        guard let show = shelf.shows[episode.showID] ?? deck.show, show.id == episode.showID else { return nil }
+        let now = Date.now.timeIntervalSince1970
+        guard show.subscribed else {
+            let pick = picks.first { $0.episode.id == episode.id }
+            guard !marking, episode.sample || pick != nil else { return nil }
+            if shelf.shows[show.id] == nil, let pick {
+                enqueue({
+                    try await $0.decide(pick, tryIt: true)
+                    try await $0.saveProgress(episode)
+                }, reload: false)
+            }
+            adjustShow(show) {
+                $0.subscribed = true
+                $0.trial = .asked
+                $0.added = now
+            }
+            Task { [weak self, library, offlineFixture] in
+                await self?.waitForWrites()
+                if !offlineFixture { _ = try? await library.refresh(show) }
+                try? await library.offerNewest(of: show.id)
+                await self?.reload()
+            }
+            return Question(show: shelf.shows[show.id] ?? show)
+        }
+        guard show.trying(at: now) else { return nil }
+        if show.stats.listens >= 2 {
+            adjustShow(show) { $0.trial = .kept }
+            return Question(show: shelf.shows[show.id] ?? show, kept: true)
+        }
+        return show.trial == .asked ? Question(show: show) : nil
+    }
+
+    /// The tape that ended is still in the deck, so the recorder can ask again.
+    func askAgain() {
+        guard question == nil, deck.episode?.completed == true, let id = deck.show?.id, let show = shelf.shows[id],
+            show.trial == .asked, show.subscribed
+        else { return }
+        question = Question(show: show)
+    }
+
+    /// The recorder stops asking. Without an answer, the Feed asks instead.
+    func dropQuestion() { question = nil }
+
+    /// The words can wait until the tab has landed.
+    func answer(_ show: Podcast, keep: Bool, tellAfter delay: Double = 0) {
+        adjustShow(show) {
+            $0.subscribed = keep
+            $0.trial = keep ? .kept : .none
+        }
+        let words = keep ? "Keeping \(show.title)" : "Let go of \(show.title)"
+        let undo = { [weak self] in
+            self?.adjustShow(show) {
+                $0.subscribed = true
+                $0.trial = .asked
+            }
+        }
+        guard delay > 0 else { return notify(words, undo: { undo() }) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            self?.notify(words, undo: { undo() })
+        }
+    }
+
     private func finished(_ episode: Episode, autoplay: Bool) {
         let next = shelf.next.filter { $0 != episode.id }
         let legacy = shelf.previousQueue.filter { $0 != episode.id }
+        let watched = playerVisible && UIApplication.shared.applicationState == .active
+        let asks = tryOut(after: episode)
         enqueue { library in
             try await library.saveProgress(episode)
             try await library.changeQueue(next, legacy: legacy)
         }
         if autoplay, let first = next.first, let item = shelf.episodes[first], let show = shelf.shows[item.showID] {
             choose(item, show: show, open: false, byHand: false)
-        } else if autoplay && playerVisible && UIApplication.shared.applicationState == .active {
-            DeckSounds.shared.play(.end)
+        } else {
+            if autoplay && watched { DeckSounds.shared.play(.end) }
+            if watched { question = asks }
         }
     }
 
@@ -499,7 +686,7 @@ final class Session {
     }
 
     func download(_ episode: Episode) {
-        downloads.toggle(episode) { [weak self] text in self?.notify(text) }
+        downloads.toggle(episode)
     }
 
     /// A quiet refresh runs on its own and only speaks up through new rows in the Feed.
@@ -525,22 +712,35 @@ final class Session {
         }
         var new = 0
         var failed = 0
-        for start in stride(from: 0, to: sources.count, by: 4) {
-            guard !Task.isCancelled else { break }
-            let end = min(sources.count, start + 4)
-            refreshStatus = "Refreshing \(end) of \(sources.count)"
-            let outcomes = await withTaskGroup(of: Int?.self, returning: [Int?].self) { group in
-                for show in sources[start..<end] {
-                    group.addTask { [library] in try? await library.refresh(show) }
+        var unseen = 0
+        var shown = Date.now
+        refreshStatus = "Refreshing 1 of \(sources.count)"
+        // A few at a time. One slow publisher doesn’t hold up the others.
+        await withTaskGroup(of: Int?.self) { group in
+            var asked = min(6, sources.count)
+            for show in sources.prefix(asked) { group.addTask { [library] in try? await library.refresh(show) } }
+            var answered = 0
+            while let outcome = await group.next() {
+                answered += 1
+                if let outcome {
+                    new += outcome
+                    unseen += outcome
+                } else {
+                    failed += 1
                 }
-                var counts: [Int?] = []
-                for await n in group { counts.append(n) }
-                return counts
+                refreshStatus = "Refreshing \(min(sources.count, answered + 1)) of \(sources.count)"
+                if unseen > 0, Date.now.timeIntervalSince(shown) > 2 {
+                    await reload()
+                    unseen = 0
+                    shown = .now
+                }
+                guard !Task.isCancelled, asked < sources.count else { continue }
+                let show = sources[asked]
+                asked += 1
+                group.addTask { [library] in try? await library.refresh(show) }
             }
-            new += outcomes.compactMap { $0 }.reduce(0, +)
-            failed += outcomes.filter { $0 == nil }.count
         }
-        if new > 0 || !quietRefresh { await reload() }
+        if unseen > 0 || failed < sources.count || !quietRefresh { await reload() }
         let reached = failed < sources.count && !Task.isCancelled
         guard !quietRefresh else { return reached }
         if failed == sources.count {
@@ -572,6 +772,22 @@ final class Session {
         }
     }
 
+    /// Says so when a show’s feed has been quiet while others did answer.
+    func silence(of show: Podcast) -> String? {
+        let now = Date.now.timeIntervalSince1970
+        guard !show.feed.isEmpty, show.subscribed, !offline, !offlineFixture else { return nil }
+        let checked = UserDefaults.standard.double(
+            forKey: show.asleep(at: now) ? "lastFullRefresh" : "lastAutoRefresh")
+        guard show.refreshed > 0 else {
+            return checked - show.added > 2 * .day ? "Its feed hasn’t answered yet" : nil
+        }
+        guard checked - show.refreshed > 1.5 * .day else { return nil }
+        let date = Date(timeIntervalSince1970: show.refreshed)
+        let style = Date.FormatStyle.dateTime.month(.wide).day()
+        let old = now - show.refreshed > 300 * .day
+        return "No answer since " + date.formatted(old ? style.year() : style)
+    }
+
     /// Shows worth checking often: everything the listener still plays.
     var awakeShows: [Podcast] {
         let all = shelf.subscriptions
@@ -596,7 +812,12 @@ final class Session {
 
     /// Pick up anything that should happen by itself when the app is open.
     func resumeWork() {
-        Task { await refreshIfDue() }
+        Task {
+            await refreshIfDue()
+            // The Feed’s suggestion shouldn’t wait for a visit to Discover.
+            if Signal.shared.free, !shelf.isEmpty { await discover() }
+            await copyIfDue()
+        }
         if UserDefaults.standard.bool(forKey: "linkingFeeds") { Task { await linkFeeds() } }
     }
 
@@ -662,11 +883,28 @@ final class Session {
         guard !loadingPicks, !offlineFixture, force || day != discoveryDay else { return }
         loadingPicks = true
         defer { loadingPicks = false }
+        if !force, discoveryDay == nil, let saved = await SavedMix.read(), saved.day == day {
+            picks = saved.picks.filter { !shelf.dismissed.contains($0.id) && shelf.shows[$0.show.id] == nil }
+            remixes = saved.remixes
+            mixed = Set(saved.mixed)
+            if !picks.isEmpty {
+                triedDiscovery = true
+                discoveryDay = day
+                return
+            }
+        }
         let result = await mix()
         guard !Task.isCancelled else { return }
         picks = result
         triedDiscovery = true
         discoveryDay = day
+        keepMix(day)
+    }
+
+    private func keepMix(_ day: Int) {
+        guard !picks.isEmpty else { return }
+        let mix = SavedMix(day: day, picks: picks, remixes: remixes, mixed: Array(mixed))
+        Task.detached(priority: .utility) { mix.write() }
     }
 
     private func mix() async -> [Pick] {
@@ -702,7 +940,9 @@ final class Session {
             return
         }
         picks = new
-        discoveryDay = Int(Date.now.timeIntervalSince1970 / .day)
+        let day = Int(Date.now.timeIntervalSince1970 / .day)
+        discoveryDay = day
+        keepMix(day)
     }
 
     func decide(_ pick: Pick, tryIt: Bool) {
@@ -716,6 +956,24 @@ final class Session {
             self.enqueue { try await $0.decide(pick, tryIt: tryIt, undo: true) }
         }
     }
+}
+
+/// The day’s mix, so it’s the same tape when Sette is opened again.
+private struct SavedMix: Codable, Sendable {
+    var day: Int
+    var picks: [Pick]
+    var remixes: Int
+    var mixed: [String]
+
+    private static let file = URL.cachesDirectory.appendingPathComponent("Mix.json")
+
+    static func read() async -> SavedMix? {
+        await Task.detached(priority: .userInitiated) {
+            (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(SavedMix.self, from: $0) }
+        }.value
+    }
+
+    func write() { try? JSONEncoder().encode(self).write(to: Self.file, options: .atomic) }
 }
 
 extension Library {

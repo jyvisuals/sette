@@ -7,13 +7,25 @@ final class Signal: @unchecked Sendable {
     private let monitor = NWPathMonitor()
     private let lock = NSLock()
     private var now = (connected: true, free: false)
+    private var listener: (@Sendable () -> Void)?
 
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
             let on = path.status == .satisfied
-            self?.lock.withLock { self?.now = (on, on && !path.isExpensive && !path.isConstrained) }
+            let heard = self.lock.withLock {
+                self.now = (on, on && !path.isExpensive && !path.isConstrained)
+                return self.listener
+            }
+            heard?()
         }
         monitor.start(queue: .global(qos: .utility))
+    }
+
+    /// Hear about every change, starting with how it is now.
+    func listen(_ listener: @escaping @Sendable () -> Void) {
+        lock.withLock { self.listener = listener }
+        listener()
     }
 
     var connected: Bool { lock.withLock { now.connected } }

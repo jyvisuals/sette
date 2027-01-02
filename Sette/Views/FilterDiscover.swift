@@ -7,7 +7,7 @@ struct FilterView: View {
     @State private var start = 0
     @FocusState private var focused: Bool
     var body: some View {
-        let answers = options.results(model.shelf)
+        let answers = options.results(model.shelf, isHere: model.isHere)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("What are you in the mood for?")
@@ -34,21 +34,21 @@ struct FilterView: View {
                     phrase = options.label
                     start = 0
                 }
-                HStack(spacing: 7) {
-                    ForEach(Mood.allCases) { mood in
-                        let selected = options.mood == mood
-                        Button(mood.rawValue) {
-                            focused = false
-                            options.mood = mood
-                            phrase = options.label
-                            start = 0
-                        }
-                        .buttonStyle(SetteButton(primary: selected))
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 7) {
+                        moods
+                        hereButton
+                    }
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 7) { moods }
+                        hereButton
                     }
                 }
                 let summary = (options.minutes.map { "\($0) min or less" } ?? "Any length")
-                Text(summary + (options.mood == .any ? "" : ", " + options.mood.rawValue.lowercased()))
+                Text(
+                    summary + (options.mood == .any ? "" : ", " + options.mood.rawValue.lowercased())
+                        + (options.here ? ", on this phone" : "")
+                )
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.quieter).padding(.leading, 3)
                 VStack(spacing: 3) {
                     let offset = start < answers.count ? start : 0
@@ -63,13 +63,51 @@ struct FilterView: View {
                         Text(
                             model.shelf.isEmpty
                                 ? "Import your library or add a show in Feed."
-                                : "Nothing fits yet. Try a longer time or another mood."
+                                : options.here
+                                    ? "Nothing on this phone fits. What’s in Next gets saved over Wi-Fi, and you can touch and hold an episode to download it."
+                                    : "Nothing fits yet. Try a longer time or another mood."
                         )
                         .font(.body).foregroundStyle(Color.quieter).padding(.vertical, 13)
                     }
                 }
             }.padding(.horizontal, 12).padding(.bottom, 18)
-        }.scrollDismissesKeyboard(.interactively)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: model.offline, initial: true) { _, offline in
+            guard offline, !options.here else { return }
+            options = ListeningFilter()
+            setHere(true)
+        }
+    }
+
+    private var moods: some View {
+        ForEach(Mood.allCases) { mood in
+            let selected = options.mood == mood
+            Button(mood.rawValue) {
+                focused = false
+                options.mood = mood
+                phrase = options.label
+                start = 0
+            }
+            .buttonStyle(SetteButton(primary: selected))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+    }
+
+    private var hereButton: some View {
+        Button("On this phone") { setHere(!options.here) }
+            .buttonStyle(SetteButton(primary: options.here))
+            .fixedSize()
+            .accessibilityAddTraits(options.here ? .isSelected : [])
+            .accessibilityHint("Only episodes that play without a connection")
+            .accessibilityIdentifier("filter.here")
+    }
+
+    private func setHere(_ on: Bool) {
+        focused = false
+        options.here = on
+        phrase = options.label
+        start = 0
     }
 }
 
