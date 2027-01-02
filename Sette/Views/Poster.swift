@@ -311,6 +311,9 @@ struct PosterFilm: Sendable {
         let width = Int(Poster.size.width) * 3
         let height = Int(Poster.size.height) * 3
         let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
+        // The same brightness as the still picture.
+        var curve = AVVideoTransferFunction_ITU_R_709_2
+        if #available(iOS 18, *) { curve = AVVideoTransferFunction_IEC_sRGB }
         let input = AVAssetWriterInput(
             mediaType: .video,
             outputSettings: [
@@ -318,7 +321,7 @@ struct PosterFilm: Sendable {
                 AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 4_500_000],
                 AVVideoColorPropertiesKey: [
                     AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                    AVVideoTransferFunctionKey: AVVideoTransferFunction_IEC_sRGB,
+                    AVVideoTransferFunctionKey: curve,
                     AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
                 ],
             ])

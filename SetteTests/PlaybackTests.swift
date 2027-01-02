@@ -717,7 +717,8 @@ final class PlaybackTests: XCTestCase {
                 at: CGPoint(x: 40, y: 60),
                 withAttributes: [.font: UIFont.systemFont(ofSize: 110, weight: .heavy), .foregroundColor: UIColor.white])
         }
-        let show = Podcast(id: "lines", title: "Sounding Lines", artwork: "https://example.org/a.jpg", coverColor: "#1A6B66")
+        let show = Podcast(
+            id: "lines", title: "Sounding Lines", coverColor: "#1A6B66", artwork: "https://example.org/a.jpg")
         let item = Episode(
             id: "night", showID: "lines", title: "A night aboard the last lightship", published: 1, duration: 2400,
             position: 800)
