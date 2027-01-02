@@ -580,6 +580,54 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(deck.playing)
     }
 
+    /// Big names and busy pictures fill the label, and slide until their words miss the reels.
+    func testCoversSlideUntilTheirWordsShow() async throws {
+        func cover(busy: Bool, paper: UIColor, _ words: [(String, CGFloat, CGFloat)], band: CGRect? = nil) -> UIImage {
+            let setup = UIGraphicsImageRendererFormat()
+            setup.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600), format: setup).image { context in
+                paper.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+                if busy {
+                    var seed: UInt32 = 7
+                    for n in 0..<900 {
+                        seed = 1_664_525 &* seed &+ 1_013_904_223
+                        UIColor(hue: CGFloat(seed >> 8 & 255) / 255, saturation: 0.5, brightness: 0.7, alpha: 1)
+                            .setFill()
+                        context.fill(CGRect(x: n % 30 * 20, y: n / 30 * 20, width: 20, height: 20))
+                    }
+                }
+                if let band {
+                    UIColor.black.setFill()
+                    context.fill(band)
+                }
+                for (text, size, y) in words {
+                    (text as NSString).draw(
+                        at: CGPoint(x: 24, y: y),
+                        withAttributes: [
+                            .font: UIFont.systemFont(ofSize: size, weight: .heavy),
+                            .foregroundColor: band == nil ? UIColor.blue : UIColor.white,
+                        ])
+                }
+            }
+        }
+        let name = cover(busy: false, paper: .orange, [("tetra", 150, 70), ("gramm", 150, 205), ("aton", 150, 340)])
+        let stacked = try await XCTUnwrapAsync(await CassettePrint.slide(name))
+        XCTAssertLessThan(stacked, 0.5)
+        let low = cover(
+            busy: true, paper: .gray, [("FIELDNOTES", 84, 450)], band: CGRect(x: 0, y: 420, width: 600, height: 180))
+        let words = try await XCTUnwrapAsync(await CassettePrint.slide(low))
+        XCTAssertGreaterThan(words, 0.5)
+        let plain = cover(busy: false, paper: .white, [("Small words", 60, 90)])
+        let none = await CassettePrint.slide(plain)
+        XCTAssertNil(none)
+    }
+
+    private func XCTUnwrapAsync<T>(_ value: @autoclosure () async throws -> T?) async throws -> T {
+        let value = try await value()
+        return try XCTUnwrap(value)
+    }
+
     func testCoverColorPicksTheVividShare() throws {
         func picture(_ parts: [(UIColor, CGFloat)]) throws -> CGImage {
             let size = CGSize(width: 100, height: 100)

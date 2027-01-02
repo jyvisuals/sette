@@ -20,6 +20,8 @@ extension Color {
     static let buttonFill = Color.white.opacity(0.115)
     static let keyInk = Color(hex: "#2D2132")
     static let insert = Color(hex: "#FFF3DA")
+    /// Notes written on paper.
+    static let ballpoint = Color(hex: "#2B4A9F")
     static let tapeYellow = Color(hex: "#FFBE34")
     static let neutralCover = Color(hex: CoverColor.neutral)
     /// The icon’s stripes, always in this order from top to bottom.
@@ -157,7 +159,14 @@ struct Cover: View {
     @State private var bitmap: UIImage?
 
     /// Rows are small. The lock screen needs the large one.
-    private var pixels: Int { size >= 70 || onImage != nil ? 512 : 160 }
+    private var pixels: Int { onImage != nil ? 512 : Self.pixels(size) }
+    private static func pixels(_ size: CGFloat) -> Int { size >= 70 ? 512 : 160 }
+
+    /// The picture a cover of this size is showing, if it has loaded.
+    static func cached(_ show: Podcast, size: CGFloat) -> UIImage? {
+        URL.podcast(show.artwork).flatMap { Artwork.cached($0, pixels: pixels(size)) }
+    }
+
     private var ready: UIImage? {
         if let bitmap { return bitmap }
         guard art, let url = URL.podcast(show.artwork) else { return nil }

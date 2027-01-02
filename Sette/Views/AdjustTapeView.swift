@@ -6,10 +6,11 @@ struct AdjustTapeView: View {
     @Environment(\.dismiss) private var dismiss
     let show: Podcast
     @State private var image: UIImage?
-    @State private var automatic = false
+    @State private var automatic: Double?
 
     private var chosen: Double? { model.coverFill(show) }
-    private var filling: Bool { chosen.map { $0 >= 0 } ?? automatic }
+    private var filling: Bool { chosen.map { $0 >= 0 } ?? (automatic != nil) }
+    private var usual: Double { automatic ?? CassettePrint.usualFill }
 
     var body: some View {
         VStack(spacing: 18) {
@@ -32,14 +33,14 @@ struct AdjustTapeView: View {
                 "Fill the tape",
                 isOn: Binding(
                     get: { filling },
-                    set: { model.setCoverFill($0 ? CassettePrint.usualFill : -1, for: show) })
+                    set: { model.setCoverFill($0 ? usual : -1, for: show) })
             )
             .font(.headline).tint(.tapeYellow)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Slide the art").font(.subheadline.bold())
                 Slider(
                     value: Binding(
-                        get: { max(0, chosen ?? CassettePrint.usualFill) },
+                        get: { max(0, chosen ?? usual) },
                         set: { model.setCoverFill(($0 * 50).rounded() / 50, for: show) }), in: 0...1
                 )
                 .tint(Color.cream).accessibilityLabel("Slide the art")
@@ -55,7 +56,7 @@ struct AdjustTapeView: View {
                 let art = await Artwork.shared.thumbnail(url, pixels: 1024)
             else { return }
             image = art
-            automatic = await CassettePrint.fills(art)
+            automatic = await CassettePrint.slide(art)
         }
     }
 }

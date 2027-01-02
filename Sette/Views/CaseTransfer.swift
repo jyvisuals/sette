@@ -33,6 +33,38 @@ struct HorizontalCase: View {
     }
 }
 
+/// A closed case in a list, with the cover printed under its lid. A swipe pulls the tape out a little.
+struct TapeCase: View {
+    @Environment(\.casePull) private var pull
+    let show: Podcast
+    let width: CGFloat
+
+    var body: some View {
+        let travel = pull * min(width * 0.23, 21)
+        let sleeve = min(8, max(-11, travel * 0.45))
+        ZStack {
+            if abs(pull) > 0.01 {
+                // Only an edge of it ever shows, so there’s no need to print its label.
+                let inside = width * CaseLid.tapeFraction
+                TapeBody(shell: TapeStyle.shell(show))
+                    .overlay(alignment: .top) {
+                        RoundedRectangle(cornerRadius: inside * 0.022).fill(show.tile)
+                            .frame(width: inside * 0.92, height: inside * 0.455)
+                            .padding(.top, inside * 0.036)
+                    }
+                    .frame(width: inside, height: inside * 505 / 800)
+                    .rotationEffect(.degrees(-2.1 * pull))
+                    .offset(x: travel - sleeve, y: -abs(pull) * 2)
+            }
+            Cover(show: show, size: width, art: true)
+                .offset(x: -sleeve)
+        }
+        .frame(width: width, height: width * CaseLid.aspect)
+        .shadow(color: .black.opacity(0.42), radius: 2, y: 2)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Keep a weak reference to the actual cover. Reading the coordinates only on a tap
 /// avoids publishing hundreds of new rectangles while the Feed scrolls.
 @MainActor final class TapeSource {
@@ -56,7 +88,8 @@ struct HorizontalCase: View {
         // Carry its exact print through the first frames of the lift.
         let pixels = marker.bounds.width * CaseLid.tapeFraction * marker.traitCollection.displayScale
         let miniature = TapeShelf.cached(SmallTape.key(show, fill: fill, pixels: pixels))
-        return CasePickup(frame: frame, page: page, miniature: miniature)
+        return CasePickup(
+            frame: frame, page: page, miniature: miniature, cover: Cover.cached(show, size: marker.bounds.width))
     }
 
     struct Marker: UIViewRepresentable {
@@ -77,6 +110,10 @@ struct CasePickup {
     // Only the opening move needs a snapshot. The return runs over the live Feed.
     let page: UIView?
     var miniature: UIImage?
+    /// The very picture under the lid in the list, so the lid doesn’t change as it lifts.
+    var cover: UIImage?
+    /// Cases in a list have their cover under the lid. The one in the small player is clear.
+    var printed = true
 }
 
 private struct PreviousPage: UIViewRepresentable {
@@ -294,8 +331,7 @@ struct OpenCase: View {
                 }
             } else {
                 if scene.lid <= 90 {
-                    Image(uiImage: CassetteJacket.lid).resizable()
-                        .frame(width: width, height: height)
+                    face(width, height)
                         .overlay {
                             LinearGradient(
                                 colors: [.white.opacity(0.32 * sin(scene.lid * .pi / 180)), .clear],
@@ -335,6 +371,14 @@ struct OpenCase: View {
         .offset(x: pose.x, y: pose.y)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func face(_ width: CGFloat, _ height: CGFloat) -> some View {
+        if scene.pickup.printed {
+            CassetteJacket(image: scene.pickup.cover ?? tape.image, show: tape.show, width: width)
+        } else {
+            Image(uiImage: CassetteJacket.lid).resizable().frame(width: width, height: height)
+        }
     }
 
     private func knuckle(_ width: CGFloat) -> some View {
@@ -440,6 +484,13 @@ struct CaseLanding {
     let tape: LoadedTape
     let frame: CGRect
     let start: Date
+    /// Back in the list, it gets its cover. In the small player it stays clear.
+    var printed = true
+
+    @MainActor var pickup: CasePickup {
+        CasePickup(
+            frame: frame, page: nil, cover: Cover.cached(tape.show, size: frame.width) ?? tape.image, printed: printed)
+    }
 }
 
 struct CaseReturn: View {
@@ -461,7 +512,8 @@ struct CaseReturn: View {
             PlayerView(
                 landing: CaseLanding(
                     tape: tape,
-                    frame: destination.offsetBy(dx: origin.x, dy: origin.y), start: start)
+                    frame: destination.offsetBy(dx: origin.x, dy: origin.y), start: start,
+                    printed: destination != mini)
             )
             .onChange(of: destination == mini, initial: true) { _, inMini in
                 model.stowedID = inMini ? tape.episode.id : nil
