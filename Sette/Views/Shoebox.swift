@@ -128,28 +128,6 @@ struct RunningLamp: View {
     }
 }
 
-/// The small black key beside the speaker.
-struct PanelKey: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6)
-        configuration.label
-            .foregroundStyle(Color(hex: "#F7EEDD"))
-            .frame(width: 46, height: 40)
-            .background {
-                shape.fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(hex: "#353137"), location: 0), .init(color: Color(hex: "#1B181D"), location: 0.13),
-                            .init(color: Color(hex: "#131115"), location: 0.76), .init(color: Color(hex: "#09080A"), location: 1),
-                        ], startPoint: .top, endPoint: .bottom))
-                shape.fill(.black.opacity(configuration.isPressed ? 0.4 : 0))
-            }
-            .overlay { shape.inset(by: -0.5).stroke(.black, lineWidth: 1) }
-            .overlay { shape.inset(by: -1.5).stroke(.white.opacity(0.17), lineWidth: 1) }
-            .frame(width: 50, height: 46).contentShape(Rectangle())
-    }
-}
-
 /// The loaded tape as a solid box that can turn over. It stands upright, with the notes on its back.
 struct TurningTape<Back: View>: View {
     let tape: LoadedTape

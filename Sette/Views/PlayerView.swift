@@ -174,15 +174,7 @@ struct PlayerView: View {
 
     private var topPanel: some View {
         HStack(spacing: 0) {
-            Button {
-                model.playerVisible = false
-            } label: {
-                Chevron().stroke(style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .frame(width: 17, height: 7.5)
-            }
-            .buttonStyle(PanelKey())
-            .accessibilityLabel("Minimize player")
-            SpeakerGrille().frame(maxWidth: 142).frame(height: 44)
+            SpeakerGrille().frame(maxWidth: 196).frame(height: 44)
                 .overlay {
                     if let preview {
                         readout(preview)
@@ -194,7 +186,6 @@ struct PlayerView: View {
                 }
                 .animation(reduced ? nil : .easeOut(duration: 0.25), value: deck.skipped)
                 .animation(reduced ? nil : .easeOut(duration: 0.25), value: deck.leftAt)
-                .padding(.leading, 9)
             Spacer(minLength: 12)
             RunningLamp(lit: deck.playing && !deck.waiting, loading: deck.waiting)
             Spacer(minLength: 12)
@@ -213,11 +204,9 @@ struct PlayerView: View {
         .foregroundStyle(Color.cream)
         .padding(.leading, 19).padding(.trailing, 20).padding(.top, 13).padding(.bottom, 3)
         .contentShape(Rectangle())
-        // Pulling the panel down puts the player away. Anywhere lower, the same move winds the tape.
         .simultaneousGesture(
             DragGesture(minimumDistance: 16, coordinateSpace: .global).onEnded { drag in
-                let move = drag.translation
-                if move.height > 44, move.height > abs(move.width) * 1.5 { model.playerVisible = false }
+                if TapeStroke.leaves(drag.translation) { model.showFeed() }
             })
     }
 
@@ -286,9 +275,6 @@ struct PlayerView: View {
                 surface(tape, width: width, height: height, pickup: pickup)
                     .accessibilityHidden(turning)
                     .overlay { if turning { turned(tape, width: width, height: height) } }
-                    .overlay(alignment: .bottom) {
-                        arrow(height: height, shot: shot)
-                    }
                     .offset(x: shot?.recorderX ?? 0)
                 if let pickup {
                     OpenCase(tape: tape, pose: pickup.pose, scene: pickup.scene, front: true)
@@ -326,6 +312,8 @@ struct PlayerView: View {
             .accessibilityAction(named: "Back 15 seconds") { deck.skip(-15) }
             .accessibilityAction(named: "Show notes") { show(notes: true) }
             .accessibilityAction(named: "Open show") { model.navigate(.show(tape.show.id)) }
+            .accessibilityAction(named: "Back to Feed") { model.showFeed() }
+            .accessibilityAction(.escape) { model.showFeed() }
     }
 
     private func tapPlay() {
@@ -358,29 +346,6 @@ struct PlayerView: View {
                 .frame(width: width, height: height)
         }
         .onAppear { if notes && angle != -180 { turn(to: -180) } }
-    }
-
-    /// Cut into the deck in the gap below the tape. Down is back to the Feed.
-    private func arrow(height: CGFloat, shot: CaseTransfer?) -> some View {
-        Button {
-            model.showFeed()
-        } label: {
-            let stroke = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-            ZStack {
-                Chevron().stroke(.black, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                    .offset(y: -1)
-                Chevron().stroke(Color(hex: "#A3958D"), style: stroke)
-            }
-            .frame(width: 42, height: 9)
-            .padding(.bottom, height * 0.031)
-            .frame(width: 150, height: 44, alignment: .bottom)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .opacity(shot.map { 1 - $0.motion.open } ?? (cycle == nil ? 1 : 0))
-        .animation(reduced || shot != nil ? nil : Motion.change, value: cycle == nil)
-        .accessibilityLabel("Back to Feed")
-        .accessibilityIdentifier("player.feed")
     }
 
     /// `onward` keeps turning the same way instead of going back the way it came.
@@ -638,6 +603,9 @@ struct PlayerView: View {
                         to: stroke.seek(
                             distance: move.height, span: size.height, duration: deck.duration,
                             end: value.time.timeIntervalSinceReferenceDate))
+                } else if stroke.axis == .seek, !stroke.winds, TapeStroke.leaves(move) {
+                    // Up or down anywhere but on the wheels is back to the Feed.
+                    model.showFeed()
                 }
             }
     }

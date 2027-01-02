@@ -373,6 +373,10 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(TapeStroke.isTap(CGSize(width: 3, height: 14), lasting: 0.1))
         XCTAssertFalse(TapeStroke.isTap(CGSize(width: 3, height: 14), lasting: 0.5))
         XCTAssertFalse(TapeStroke.isTap(down, lasting: 0.1))
+        XCTAssertTrue(TapeStroke.leaves(down))
+        XCTAssertTrue(TapeStroke.leaves(CGSize(width: 5, height: -80)))
+        XCTAssertFalse(TapeStroke.leaves(across))
+        XCTAssertFalse(TapeStroke.leaves(CGSize(width: 70, height: 80)))
     }
 
     func testTheCatchGivesWayAtOnePoint() {

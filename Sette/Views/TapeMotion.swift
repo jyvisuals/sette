@@ -176,6 +176,11 @@ struct TapeStroke {
         ).insetBy(dx: -14, dy: -10)
     }
 
+    /// A clear stroke up or down, which puts the player away.
+    static func leaves(_ move: CGSize) -> Bool {
+        abs(move.height) > 44 && abs(move.height) > abs(move.width) * 1.5
+    }
+
     /// A finger that was meant to tap seldom stays put.
     static func isTap(_ move: CGSize, lasting time: TimeInterval) -> Bool {
         time < flick && max(abs(move.width), abs(move.height)) < 18
