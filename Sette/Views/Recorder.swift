@@ -236,9 +236,7 @@ struct RecorderStage: View {
             .modifier(Lifted(y: y, travel: travel, resting: lift.resting, foot: geo.safeAreaInsets.bottom))
         }
         .foregroundStyle(Color.paper)
-        .allowsHitTesting(model.playerVisible)
         .accessibilityAddTraits(.isModal)
-        .accessibilityHidden(!model.playerVisible)
         .onAppear { lift.appeared() }
     }
 }
