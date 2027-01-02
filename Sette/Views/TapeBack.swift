@@ -15,27 +15,13 @@ struct TapeBack: View {
     private var hand: TapeStyle.Hand { TapeStyle.hand(show) }
 
     var body: some View {
-        GeometryReader { proxy in
-            let paper = RoundedRectangle(cornerRadius: 6)
-            ZStack {
-                TapeBody(shell: TapeStyle.shell(show))
-                    .overlay { TapeWear(show) }
-                    .frame(width: proxy.size.height, height: proxy.size.width)
-                    .rotationEffect(.degrees(90))
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .accessibilityHidden(true)
-                VStack(spacing: 0) {
-                    TapeStripes().frame(height: 18)
-                    top
-                    notes
-                }
-                .background(Color.shell)
-                .clipShape(paper)
-                .overlay { paper.strokeBorder(.white.opacity(0.1)) }
-                .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
-                .padding(.horizontal, proxy.size.width * 0.052)
-                .padding(.vertical, proxy.size.height * 0.038)
+        BackShell(show: show) {
+            VStack(spacing: 0) {
+                TapeStripes().frame(height: 18)
+                top
+                notes
             }
+            .background(Color.shell)
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, close)
@@ -125,6 +111,57 @@ struct TapeBack: View {
         .id(episode.id)
         .scrollIndicators(.hidden)
         .accessibilityIdentifier("player.notes.scroll")
+    }
+}
+
+/// The plain side of the shell. Its label lies in a hollow, and when the tape tilts you see how deep that is.
+struct BackShell<Label: View>: View {
+    let show: Podcast
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                TapeBody(shell: TapeStyle.shell(show))
+                    .overlay { TapeWear(show) }
+                    .frame(width: proxy.size.height, height: proxy.size.width)
+                    .rotationEffect(.degrees(90))
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .accessibilityHidden(true)
+                Hollow(depth: proxy.size.width * 0.018) { label }
+                    .padding(.horizontal, proxy.size.width * 0.052)
+                    .padding(.vertical, proxy.size.height * 0.038)
+            }
+        }
+    }
+
+    /// Apart, so that the writing isn’t laid out again for every step of a turn.
+    private struct Hollow: View {
+        @Environment(\.tapeLean) private var lean
+        let depth: CGFloat
+        @ViewBuilder let label: Label
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 6)
+            label
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.1)).allowsHitTesting(false) }
+                .offset(x: lean.width * depth, y: lean.height * depth)
+                .background(.black.opacity(0.62))
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.black.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: depth).allowsHitTesting(false)
+                }
+                .clipShape(shape)
+                .overlay {
+                    // Light falls in from above.
+                    shape.stroke(
+                        LinearGradient(
+                            colors: [.black.opacity(0.6), .white.opacity(0.3)], startPoint: .top, endPoint: .bottom)
+                    )
+                    .allowsHitTesting(false)
+                }
+        }
     }
 }
 

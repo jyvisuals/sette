@@ -890,10 +890,20 @@ final class PlaybackTests: XCTestCase {
         // Turned to the right, what lies deeper slides along the short side of the tape as it was drawn.
         XCTAssertEqual(TapeBox.lean(at: 30).width, 0, accuracy: 0.001)
         XCTAssertEqual(abs(TapeBox.lean(at: 30).height), tan(.pi / 6), accuracy: 0.001)
+        // The label on the back slides in its hollow, and lies still once you look straight at it.
+        XCTAssertEqual(TapeBox.lean(.back, at: 180).width, 0, accuracy: 0.001)
+        XCTAssertEqual(abs(TapeBox.lean(.back, at: 150).width), tan(.pi / 6), accuracy: 0.001)
         let row = HStack(spacing: 24) {
-            ForEach([0.0, 22, 44, 62], id: \.self) { angle in
-                TurningTape(tape: tape, playing: false, angle: angle, height: 620) { Color.clear }
-                    .frame(width: 620 * 505 / 800, height: 620)
+            ForEach([0.0, 22, 44, 62, 124, 150, 180], id: \.self) { angle in
+                TurningTape(tape: tape, playing: false, angle: angle, height: 620) {
+                    BackShell(show: show) {
+                        VStack(spacing: 0) {
+                            TapeStripes().frame(height: 18)
+                            Color.shell
+                        }
+                    }
+                }
+                .frame(width: 620 * 505 / 800, height: 620)
             }
         }
         .padding(30).background(Color(hex: "#1D1A22"))
