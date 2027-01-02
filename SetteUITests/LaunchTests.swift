@@ -116,7 +116,9 @@ import XCTest
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(button("Try it").isHittable)
         button("tab.Feed").tap()
-        XCTAssertTrue(app.staticTexts["The disappearing dunes"].waitForExistence(timeout: 5))
+        let added = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'The disappearing dunes'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        image("It went into Next")
     }
 
     func testChangingTapesAndWinding() throws {
