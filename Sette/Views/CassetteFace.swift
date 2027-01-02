@@ -18,7 +18,6 @@ struct CassetteFace: View {
     var showsReels = true
     var miniature: UIImage?
     @Environment(\.tapeLoose) private var loose
-    @Environment(\.tapeLean) private var lean
 
     var body: some View {
         GeometryReader { proxy in
@@ -54,7 +53,7 @@ struct CassetteFace: View {
                             .opacity(1 - stripOpacity)
                     }
                 }
-                .clipShape(TapeHoles(open: loose, lean: lean), style: FillStyle(eoFill: true))
+                .clipShape(TapeFront(open: loose && showsReels), style: FillStyle(eoFill: true))
                 if showsReels {
                     ReelsWindow(
                         scale: scale, progress: min(1, max(0, progress)), playing: playing, speed: speed,
@@ -279,8 +278,10 @@ struct ReelsWindow: View {
     @Environment(\.reelRush) private var rush
     @State private var clock: ReelClock?
 
-    /// The reels sit a little under the window.
-    private var sunk: CGSize { CGSize(width: lean.width * Hub.sunk, height: lean.height * Hub.sunk) }
+    /// The cogs lie under the window.
+    private var sunk: CGSize {
+        CGSize(width: lean.width * TapeWindow.hub, height: lean.height * TapeWindow.hub)
+    }
 
     var body: some View {
         let spinning = playing && !reduced
@@ -289,10 +290,8 @@ struct ReelsWindow: View {
             if let rush, !reduced, !staticPack, !loose {
                 TimelineView(.animation) { frame in racing(rush, at: frame.date) }
             } else {
-                ReelPacks(progress: progress, shift: sunk)
-                    .clipShape(
-                        TapeHoles(open: loose, lean: lean, across: 478, first: CGPoint(x: 67.5, y: 67.5)),
-                        style: FillStyle(eoFill: true))
+                ReelPacks(progress: progress, lean: lean, loose: loose)
+                    .clipShape(TapeHoles(open: loose, lean: lean), style: FillStyle(eoFill: true))
             }
             if rush != nil && !reduced && !loose {
                 EmptyView()
@@ -319,7 +318,8 @@ struct ReelsWindow: View {
                     clock = next
                 }
             }
-            RegisterMarks()
+            if loose { WindowLip(lean: lean) }
+            RegisterMarks(lean: loose ? lean : .zero)
         }
         .frame(width: 478 * scale, height: 135 * scale)
         .clipShape(Capsule())
@@ -378,24 +378,85 @@ extension CGSize {
     }
 }
 
-/// The tape wound on both reels.
+/// The tape wound on both reels. Leaning, it has an edge as high as the tape is wide, and between the two
+/// you see the inside of the shell and the window in its back.
 struct ReelPacks: View {
     let progress: Double
-    var shift = CGSize.zero
+    var lean = CGSize.zero
+    var loose = false
 
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 478, y: size.height / 135)
-            g.box(0, 0, 478, 135, 0, g.wash(0, 135, "#16141B", "#413C3D", "#71635A", "#393238", "#15151B"))
-            g.translateBy(x: 67.5 + shift.width, y: 67.5 + shift.height)
-            Self.drawRoll(g, fill: 1 - progress)
-            g.translateBy(x: 343, y: 0)
-            Self.drawRoll(g, fill: progress)
+            let slope = hypot(lean.width, lean.height)
+            // From straight ahead it looks as it does in the recorder.
+            let clear = loose ? min(1, slope / 0.5) : 0
+            if clear > 0 { inside(g, clear: clear) }
+            var sheen = g
+            sheen.opacity = 1 - 0.72 * clear
+            sheen.box(0, 0, 478, 135, 0, g.wash(0, 135, "#16141B", "#413C3D", "#71635A", "#393238", "#15151B"))
+            for (side, fill) in [1 - progress, progress].enumerated() {
+                var roll = g
+                roll.translateBy(x: TapeWindow.hubs[side], y: 67.5)
+                // You look from in front of the middle, so the edges that face the middle show as well.
+                let inward = loose ? 0.46 * min(1, slope / 0.4) * (side == 0 ? 1 : -1) : 0
+                Self.drawRoll(roll, fill: fill, lean: lean, seen: CGSize(width: lean.width + inward, height: lean.height))
+            }
         }
     }
 
-    private static func drawRoll(_ g: GraphicsContext, fill: Double) {
+    private func inside(_ g: GraphicsContext, clear: Double) {
+        let far = TapeWindow.pane(lean, at: TapeWindow.back)
+        let down = lean.height < 0 ? -1.0 : 1
+        func across(_ colors: [String]) -> GraphicsContext.Shading {
+            .linearGradient(
+                Gradient(colors: colors.map(Color.init(hex:))), startPoint: CGPoint(x: 0, y: 67.5 - 67.5 * down),
+                endPoint: CGPoint(x: 0, y: 67.5 + 67.5 * down))
+        }
+        var shell = g
+        shell.clip(to: far, options: .inverse)
+        shell.box(0, 0, 478, 135, 0, across(["#6A5B55", "#3B3234", "#1D181C"]))
+        var edge = g
+        edge.clip(to: far)
+        edge.clip(to: TapeWindow.pane(lean, at: TapeWindow.backEnd), options: .inverse)
+        edge.box(0, 0, 478, 135, 0, .color(Color(hex: "#8F7D70")))
+        var rim = g
+        rim.opacity = clear
+        rim.stroke(far, with: .color(Color(hex: "#D9C4AC")), lineWidth: 1.4)
+    }
+
+    private static func drawRoll(_ context: GraphicsContext, fill: Double, lean: CGSize, seen: CGSize) {
         let r = TapeReel.radius(fill: fill, hub: 68, full: 149)
+        let slope = hypot(seen.width, seen.height)
+        var g = context
+        g.translateBy(x: lean.width * TapeWindow.roll, y: lean.height * TapeWindow.roll)
+        if slope > 0.01 {
+            // Its edge is the last turn of tape, and that one shines.
+            let long = slope * (TapeWindow.rollEnd - TapeWindow.roll)
+            let way = atan2(seen.height, seen.width)
+            var edge = Path(roundedRect: CGRect(x: -r, y: -r, width: 2 * r + long, height: 2 * r), cornerRadius: r)
+            edge = edge.applying(CGAffineTransform(rotationAngle: way))
+            g.fill(
+                edge,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: Color(hex: "#4A2C23"), location: 0),
+                        .init(color: Color(hex: "#8D5B41"), location: 0.22),
+                        .init(color: Color(hex: "#C48B63"), location: 0.4),
+                        .init(color: Color(hex: "#8A583F"), location: 0.52),
+                        .init(color: Color(hex: "#553428"), location: 0.8),
+                        .init(color: Color(hex: "#3A221C"), location: 1),
+                    ]), startPoint: CGPoint(x: 0, y: -67), endPoint: CGPoint(x: 0, y: 67)))
+            // Less light reaches the far end.
+            let end = CGPoint(x: cos(way) * (r + long), y: sin(way) * (r + long))
+            g.fill(
+                edge,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: .clear, location: r / (r + long)), .init(color: .black.opacity(0.4), location: 1),
+                    ]), startPoint: .zero, endPoint: end))
+            g.stroke(edge, with: .color(Color(hex: "#120A09")), lineWidth: 1.4)
+        }
         g.box(
             -r, -r, 2 * r, 2 * r, r, g.wash(-r, r, "#201619", "#412621", "#2D191B", "#402D25", "#170E13"),
             .color(.black.opacity(0.86)), 1.6)
@@ -408,6 +469,40 @@ struct ReelPacks: View {
         }
         g.stroke(dark, with: .color(.black.opacity(0.42)), lineWidth: 0.5)
         g.stroke(light, with: .color(Color(hex: "#E39F62").opacity(0.18)), lineWidth: 0.6)
+        guard slope > 0.01 else { return }
+        var corner = Path()
+        let way = Angle(radians: atan2(seen.height, seen.width))
+        corner.addArc(
+            center: .zero, radius: r - 0.8, startAngle: way - .radians(1.4), endAngle: way + .radians(1.4),
+            clockwise: false)
+        g.stroke(corner, with: .color(Color(hex: "#FFCDA0").opacity(min(0.75, slope))), lineWidth: 1.3)
+    }
+}
+
+/// The edge of the front half of the shell, on the side that you see when the tape leans.
+private struct WindowLip: View {
+    let lean: CGSize
+
+    var body: some View {
+        Canvas { g, size in
+            guard hypot(lean.width, lean.height) > 0.01 else { return }
+            g.scaleBy(x: size.width / 478, y: size.height / 135)
+            let end = TapeWindow.pane(lean, at: TapeWindow.lip)
+            let down = lean.height < 0 ? -1.0 : 1
+            var lip = g
+            lip.clip(to: end, options: .inverse)
+            lip.box(
+                0, 0, 478, 135, 0,
+                .linearGradient(
+                    Gradient(stops: [
+                        .init(color: Color(hex: "#B49C84"), location: 0),
+                        .init(color: Color(hex: "#6D5B50"), location: 0.18),
+                        .init(color: Color(hex: "#2A2124"), location: 0.6),
+                        .init(color: Color(hex: "#120E12"), location: 1),
+                    ]), startPoint: CGPoint(x: 0, y: 67.5 - 67.5 * down),
+                    endPoint: CGPoint(x: 0, y: 67.5 + 67.5 * down)))
+            g.stroke(end, with: .color(Color(hex: "#0B080A")), lineWidth: 1.6)
+        }
     }
 }
 
@@ -448,10 +543,11 @@ struct Hub: View {
                 if capped { g.poleCap() }
             }
             if tilted {
-                for step in [4.0, 3, 2, 1] {
+                // Down to the tape that’s wound around it.
+                for step in [6.0, 5, 4, 3, 2, 1] {
                     var side = g
-                    side.translateBy(x: lean.width * step * 1.7, y: lean.height * step * 1.7)
-                    side.ring(57, shade("#8C7A5E", "#3A3029", step / 4))
+                    side.translateBy(x: lean.width * step * 1.5, y: lean.height * step * 1.5)
+                    side.ring(57, shade("#9A8768", "#3A3029", step / 6))
                 }
             } else {
                 g.ring(59, .color(Color(hex: "#120E13")), "#100D13", 2)
@@ -582,29 +678,66 @@ extension GraphicsContext {
     }
 }
 
-/// Everything around the cogs has the same two holes, for as long as the tape is off its poles.
+/// The wound tape has the same two holes as the cogs in it, for as long as the tape is off its poles.
 struct TapeHoles: Shape {
     let open: Bool
     let lean: CGSize
-    /// How wide the piece is, and where its first hole goes, in the tape’s own units. They’re 343 apart.
-    var across: CGFloat = 800
-    var first = CGPoint(x: 228.5, y: 247.5)
 
     func path(in rect: CGRect) -> Path {
         var path = Path(rect)
         guard open else { return path }
-        let scale = rect.width / across
-        for x in [first.x, first.x + 343] {
-            // The cogs sit a little under the face.
-            let center = CGPoint(x: x + lean.width * Hub.sunk, y: first.y + lean.height * Hub.sunk)
+        let scale = rect.width / TapeWindow.size.width
+        for x in TapeWindow.hubs {
+            let center = CGPoint(x: x + lean.width * TapeWindow.hub, y: 67.5 + lean.height * TapeWindow.hub)
             path.addPath(Hub.opening(lean, at: center), transform: CGAffineTransform(scaleX: scale, y: scale))
         }
         return path
     }
 }
 
-extension Hub {
-    nonisolated static let sunk: CGFloat = 5
+/// The face of the tape without what lies behind its window. Off the poles you look in there, and right through.
+struct TapeFront: Shape {
+    let open: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        guard open else { return path }
+        let scale = rect.width / 800
+        // A hair smaller than the window, or light would come through along its edge.
+        path.addPath(
+            TapeWindow.pane().offsetBy(dx: 161, dy: 180).scaled(by: 476 / 478, around: CGPoint(x: 400, y: 247.5)),
+            transform: CGAffineTransform(scaleX: scale, y: scale))
+        return path
+    }
+}
+
+extension Path {
+    fileprivate func scaled(by k: CGFloat, around c: CGPoint) -> Path {
+        applying(CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: c.x * (1 - k), ty: c.y * (1 - k)))
+    }
+}
+
+/// The window in the face, and how deep everything behind it lies, in the tape’s own units. What lies deeper
+/// slides further when the tape leans.
+enum TapeWindow {
+    nonisolated static let size = CGSize(width: 478, height: 135)
+    /// The middles of both cogs, from the left.
+    nonisolated static let hubs: [CGFloat] = [67.5, 410.5]
+    /// Where the front half of the shell ends.
+    nonisolated static let lip: CGFloat = 13
+    nonisolated static let hub: CGFloat = 13
+    /// The wound tape is as thick as the tape is wide.
+    nonisolated static let roll: CGFloat = 21
+    nonisolated static let rollEnd: CGFloat = 52
+    /// The window on the other side.
+    nonisolated static let back: CGFloat = 60
+    nonisolated static let backEnd: CGFloat = 72
+
+    nonisolated static func pane(_ lean: CGSize = .zero, at depth: CGFloat = 0) -> Path {
+        Path(
+            roundedRect: CGRect(origin: CGPoint(x: lean.width * depth, y: lean.height * depth), size: size),
+            cornerRadius: 67.5)
+    }
 }
 
 /// How far the poles have turned. They stop between the teeth of whatever cog was around them last.
@@ -623,6 +756,9 @@ extension EnvironmentValues {
 
 /// The ticks and reflected light sit on the clear plastic above both rotating spools.
 struct RegisterMarks: View {
+    /// The light wanders over the plastic as it leans.
+    var lean = CGSize.zero
+
     var body: some View {
         Canvas { g, size in
             g.scaleBy(x: size.width / 478, y: size.height / 135)
@@ -630,6 +766,22 @@ struct RegisterMarks: View {
             g.box(
                 0, 0, 478, 135, 67.5, .linearGradient(glint, startPoint: .zero, endPoint: CGPoint(x: 0, y: 135)),
                 g.wash(0, 135, "#090708", "#85695D", "#D8BC96"), 4)
+            let slope = hypot(lean.width, lean.height)
+            if slope > 0.01 {
+                let y = 67.5 + (slope * 1.25 - 1) * 95
+                let bright = min(1, slope * 3)
+                var light = g
+                light.concatenate(CGAffineTransform(a: 1, b: 0.16, c: 0, d: 1, tx: 0, ty: -38))
+                light.box(
+                    -20, -150, 520, 500, 0,
+                    .linearGradient(
+                        Gradient(stops: [
+                            .init(color: .cream.opacity(0), location: 0),
+                            .init(color: .cream.opacity(0.34 * bright), location: 0.5),
+                            .init(color: .cream.opacity(0.1 * bright), location: 0.62),
+                            .init(color: .cream.opacity(0), location: 1),
+                        ]), startPoint: CGPoint(x: 0, y: y - 46), endPoint: CGPoint(x: 0, y: y + 46)))
+            }
             for x: CGFloat in [67.5, 410.5] {
                 var rim = g
                 rim.translateBy(x: x, y: 67.5)

@@ -815,13 +815,22 @@ final class PlaybackTests: XCTestCase {
         let leaning = Hub.opening(CGSize(width: 0.8, height: 0)).boundingRect.width
         XCTAssertLessThan(leaning, straight - 20)
         XCTAssertTrue(Hub.opening(CGSize(width: 1.3, height: 0)).boundingRect.width > 20)
-        // Seated, the face has no holes in it.
-        let face = CGRect(x: 0, y: 0, width: 800, height: 505)
+        // Seated, the wound tape has no holes in it.
+        let window = CGRect(origin: .zero, size: TapeWindow.size)
         // Not in the very middle, or a line through it meets the ends of both curves.
-        for hole in [CGPoint(x: 228.5, y: 244), CGPoint(x: 571.5, y: 244)] {
-            XCTAssertTrue(TapeHoles(open: false, lean: .zero).path(in: face).contains(hole, eoFill: true))
-            XCTAssertFalse(TapeHoles(open: true, lean: .zero).path(in: face).contains(hole, eoFill: true))
+        for hole in TapeWindow.hubs.map({ CGPoint(x: $0, y: 64) }) {
+            XCTAssertTrue(TapeHoles(open: false, lean: .zero).path(in: window).contains(hole, eoFill: true))
+            XCTAssertFalse(TapeHoles(open: true, lean: .zero).path(in: window).contains(hole, eoFill: true))
         }
+        // Loose, the face makes room for everything behind the window, and only for that.
+        let face = CGRect(x: 0, y: 0, width: 800, height: 505)
+        let between = CGPoint(x: 400, y: 244)
+        XCTAssertTrue(TapeFront(open: false).path(in: face).contains(between, eoFill: true))
+        XCTAssertFalse(TapeFront(open: true).path(in: face).contains(between, eoFill: true))
+        XCTAssertTrue(TapeFront(open: true).path(in: face).contains(CGPoint(x: 400, y: 174), eoFill: true))
+        // The window in the back slides away from the one in front.
+        let back = TapeWindow.pane(CGSize(width: 0, height: -1), at: TapeWindow.back).boundingRect
+        XCTAssertEqual(back.minY, -TapeWindow.back, accuracy: 0.01)
     }
 
     /// The picture on the lock screen: its reels turn, and it ends the way it began.
