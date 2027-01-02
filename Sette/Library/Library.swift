@@ -8,10 +8,14 @@ actor Library {
         self.folder = folder
     }
 
+    nonisolated var file: URL { folder.appendingPathComponent("Listening.sqlite3") }
+
+    func close() { storage = nil }
+
     func connection() throws -> Database {
         if let storage { return storage }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let db = try Database(at: folder.appendingPathComponent("Listening.sqlite3"))
+        let db = try Database(at: file)
         try db.prepareSchema()
         storage = db
         return db

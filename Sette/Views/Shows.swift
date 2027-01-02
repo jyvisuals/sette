@@ -35,6 +35,7 @@ struct ShowsView: View {
                     Menu {
                         Button("Add a show", systemImage: "plus") { model.addingShow = true }
                         Button("Import history", systemImage: "square.and.arrow.down") { model.showImporter = true }
+                        Button("Save a copy", systemImage: "square.and.arrow.up") { Task { await model.saveCopy() } }
                         Button("Downloads", systemImage: "arrow.down.circle") { model.navigate(.downloads) }
                         Button("Refresh all feeds", systemImage: "arrow.clockwise") {
                             Task { await model.refresh(all) }

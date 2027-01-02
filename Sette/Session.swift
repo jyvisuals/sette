@@ -208,7 +208,52 @@ final class Session {
                     } catch {}
                 }
             }
-        } catch { importError = error.localizedDescription }
+        } catch {
+            if (error as? LibraryError)?.isDamage == true {
+                damaged = true
+            } else {
+                importError = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Copies
+
+    /// The library can’t be read any more. The last copy can take its place.
+    var damaged = false
+    /// A copy that’s ready to go somewhere.
+    var sharing: LibraryCopies.Copy?
+    @ObservationIgnored private var copying = false
+
+    func saveCopy() async {
+        guard !copying, !offlineFixture else { return }
+        copying = true
+        defer { copying = false }
+        notify("Making a copy…")
+        await waitForWrites()
+        let file = library.file
+        do {
+            let url = try await Task.detached(priority: .userInitiated) { try LibraryCopies.make(of: file) }.value
+            sharing = LibraryCopies.Copy(url: url, date: .now)
+        } catch { notify("Couldn’t make a copy. Check the available space and try again.") }
+    }
+
+    /// Once a week, quietly.
+    private func copyIfDue() async {
+        guard ready, !copying, !offlineFixture, !shelf.isEmpty, LibraryCopies.isDue() else { return }
+        copying = true
+        defer { copying = false }
+        let file = library.file
+        _ = await Task.detached(priority: .utility) { try? LibraryCopies.make(of: file) }.value
+    }
+
+    /// Nil starts over with an empty library.
+    func restore(_ copy: LibraryCopies.Copy?) async {
+        do {
+            try await library.restore(from: copy?.url)
+            await reload()
+            if copy != nil { notify("Your library is back") }
+        } catch { importError = "That copy couldn’t be opened. Choose another one in Files with Import history." }
     }
 
     /// Keep quick successive taps, saves and undos in the same order across actor hops.
@@ -221,7 +266,7 @@ final class Session {
                 try await operation(library)
                 if shouldReload { await reload() }
             } catch {
-                notify(error.localizedDescription)
+                if (error as? LibraryError)?.isDamage != true { notify(error.localizedDescription) }
                 await reload()
             }
         }
@@ -541,14 +586,17 @@ final class Session {
             $0.subscribed = keep
             $0.trial = keep ? .kept : .none
         }
-        Task {
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            notify(keep ? "Keeping \(show.title)" : "Let go of \(show.title)") { [weak self] in
-                self?.adjustShow(show) {
-                    $0.subscribed = true
-                    $0.trial = .asked
-                }
+        let words = keep ? "Keeping \(show.title)" : "Let go of \(show.title)"
+        let undo = { [weak self] in
+            self?.adjustShow(show) {
+                $0.subscribed = true
+                $0.trial = .asked
             }
+        }
+        guard delay > 0 else { return notify(words, undo: { undo() }) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            self?.notify(words, undo: { undo() })
         }
     }
 
@@ -765,6 +813,7 @@ final class Session {
             await refreshIfDue()
             // The Feed’s suggestion shouldn’t wait for a visit to Discover.
             if Signal.shared.free, !shelf.isEmpty { await discover() }
+            await copyIfDue()
         }
         if UserDefaults.standard.bool(forKey: "linkingFeeds") { Task { await linkFeeds() } }
     }

@@ -156,6 +156,16 @@ struct RootView: View {
             case .failure: model.importError = "Couldn’t read that file. Choose it again in Files."
             }
         }
+        .sheet(item: $model.sharing) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
+        .alert("Your library can’t be read", isPresented: $model.damaged, presenting: LibraryCopies.all().first) {
+            copy in
+            Button("Use the copy") { Task { await model.restore(copy) } }
+            Button("Try again") { Task { await model.reload() } }
+        } message: { copy in
+            Text(
+                "The last copy is from \(copy.date.formatted(date: .long, time: .omitted)). It has everything up to then."
+            )
+        }
         .alert(
             "Library",
             isPresented: Binding(get: { model.importError != nil }, set: { if !$0 { model.importError = nil } })
@@ -257,6 +267,14 @@ struct DetailScreen: View {
         .toolbarBackground(Color.backgroundInk, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
     }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ view: UIActivityViewController, context: Context) {}
 }
 
 #if targetEnvironment(simulator)

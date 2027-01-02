@@ -54,6 +54,14 @@ extension Library {
         let tables = try db.fetch(
             "SELECT lower(name) FROM incoming.sqlite_schema WHERE type='table' AND sql NOT LIKE 'CREATE VIRTUAL%'"
         ) { $0.string(0) }
+        if tables.contains("shows"), tables.contains("episodes") {
+            // One of Sette’s own copies.
+            guard try db.count("SELECT count(*) FROM incoming.shows") > 0 else { throw LibraryError.empty }
+            return try db.transaction {
+                try mergeCopy(into: db)
+                return try counts()
+            }
+        }
         guard tables.contains("sjpodcast"), tables.contains("sjepisode") else { throw LibraryError.badImport }
         guard
             try db.count(
