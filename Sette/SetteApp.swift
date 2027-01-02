@@ -257,6 +257,8 @@ struct FeedbackView: View {
                 }
             }
             .id(feedback.id)
+            // Or Undo would count as large as what the message lies on.
+            .accessibilityElement(children: .contain)
             .padding(.horizontal, 16).frame(minHeight: 50)
             .background(Color(hex: "#49414F"), in: RoundedRectangle(cornerRadius: 15))
             .shadow(color: .black.opacity(0.3), radius: 10, y: 4)

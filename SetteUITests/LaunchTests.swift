@@ -248,6 +248,12 @@ import XCTest
         row.tap()
         XCTAssertTrue(tape.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 2)
+        app.terminate()
+        film("launch", 6)
+        launch("-show-player", "-rush")
+        Thread.sleep(forTimeInterval: 2)
+        film("past-the-ads", 2.5)
+        Thread.sleep(forTimeInterval: 3)
     }
 
     func testPicturesOfTheRecorderOnItsWay() {

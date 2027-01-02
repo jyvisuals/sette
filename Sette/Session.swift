@@ -224,6 +224,12 @@ final class Session {
                     try? await Task.sleep(for: .seconds(1.5))
                     deck.complete()
                 }
+                if args.contains("-rush") {
+                    for _ in 0..<20 {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        deck.race(from: deck.fraction, to: deck.fraction + 0.03)
+                    }
+                }
                 if args.contains("-show-filter") { page = .filter }
                 if args.contains("-show-shows") { showsMode = true }
                 if args.contains("-show-discover") { page = .discover }

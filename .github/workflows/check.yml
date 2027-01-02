@@ -22,7 +22,7 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          ONLY=$(git log -1 --format=%B | grep -oE 'only:[A-Za-z/]+' | sed 's#only:#-only-testing:#' | tr '\n' ' '); echo "ONLY $ONLY"
+          ONLY=$(git log -1 --format=%B | grep -oE 'only:[A-Za-z/]+' | sed 's#only:#-only-testing:#' | tr '\n' ' ' || true); echo "ONLY $ONLY"
           if git log -1 --format=%B | grep -q '^film'; then
             export TEST_RUNNER_FILM=1; xcrun simctl boot "$SIM" || true; xcrun simctl bootstatus "$SIM" -b > /dev/null
             xcrun simctl io "$SIM" recordVideo --codec=h264 --force film.mp4 2> film.log & REC=$!

@@ -717,15 +717,17 @@ final class Deck {
         player.pause()
         runAfterSeek = true
         place(at: jump.to, save: true)
-        if duration > 0 {
-            let burst = Rush(from: from, to: fraction)
-            rush = burst
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(Rush.duration))
-                if self?.rush == burst { self?.rush = nil }
-            }
-        }
+        if duration > 0 { race(from: from, to: fraction) }
         onSkip?()
+    }
+
+    func race(from: Double, to: Double) {
+        let burst = Rush(from: from, to: to)
+        rush = burst
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Rush.duration))
+            if self?.rush == burst { self?.rush = nil }
+        }
     }
 
     /// The reels race while the tape is wound past ads.

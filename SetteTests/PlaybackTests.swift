@@ -709,6 +709,17 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(deck.playing)
     }
 
+    /// Past the ads the reels race once, and stop where the show goes on.
+    func testTheReelsRaceOnce() {
+        let rush = Deck.Rush(from: 0.2, to: 0.24)
+        XCTAssertEqual(rush.way(at: rush.began), 0)
+        XCTAssertEqual(rush.way(at: rush.began.addingTimeInterval(Deck.Rush.duration)), 1)
+        XCTAssertEqual(rush.smear(at: rush.began), 0)
+        XCTAssertEqual(rush.smear(at: rush.began.addingTimeInterval(Deck.Rush.duration)), 0, accuracy: 0.001)
+        XCTAssertGreaterThan(rush.smear(at: rush.began.addingTimeInterval(Deck.Rush.duration / 2)), 0.5)
+        XCTAssertNotNil(DeckSounds.Cue.zip.url)
+    }
+
     /// The cassette starts where the launch screen has it, and ends as the lines at the top.
     func testTheLaunchCassetteBecomesTheLines() {
         let screen = CGSize(width: 402, height: 874)
