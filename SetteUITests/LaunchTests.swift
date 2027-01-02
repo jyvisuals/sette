@@ -207,10 +207,8 @@ import XCTest
         image("Keeper")
         XCTAssertTrue(app.staticTexts["Keeping After the Storm"].waitForExistence(timeout: 3))
         image("Before undo")
-        // XCTest takes the button for as large as the player, and would tap the tape.
-        XCTAssertTrue(app.buttons["Undo"].exists)
-        let message = app.staticTexts["Keeping After the Storm"].frame
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.875, dy: message.midY / app.frame.height)).tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "Undo").count, 1)
+        button("Undo").tap()
         image("After undo")
         // Without an answer, the Feed asks.
         Thread.sleep(forTimeInterval: 2.5)

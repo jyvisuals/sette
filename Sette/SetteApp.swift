@@ -94,7 +94,10 @@ struct RootView: View {
             .overlay { FlightLayer(bar: barTop) }
             .overlay { if let move = model.rack { RackStage(move: move).id(move.id) } }
             .overlay(alignment: .bottom) {
-                FeedbackView().padding(.bottom, model.waiting.isEmpty ? 0 : NextStack.peek)
+                // The open recorder shows it itself, and it’s only worth saying once.
+                if !model.playerVisible {
+                    FeedbackView().padding(.bottom, model.waiting.isEmpty ? 0 : NextStack.peek)
+                }
             }
             if model.deck.currentID != nil {
                 RecorderBar()
