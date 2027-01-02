@@ -82,7 +82,11 @@ struct PlayerView: View {
                     if model.playerVisible { model.lift.fallBack() }
                 }
                 .accessibilityAction(.escape) { model.putAway() }
-                .onDisappear { clearStroke() }
+                .onDisappear {
+                    clearStroke()
+                    // Nothing falls back into a player that’s gone, and the show would stay silent.
+                    seat()
+                }
                 .task(id: cycle?.start) {
                     guard let cycle else { return }
                     do {

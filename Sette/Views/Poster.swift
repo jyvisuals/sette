@@ -57,7 +57,7 @@ import SwiftUI
         let layout = PosterLayout(style: style)
         guard let under = await draw(PosterScene(tape: tape, layout: layout, over: false), size, opaque: true),
             let over = await draw(PosterScene(tape: tape, layout: layout, over: true), size, opaque: false),
-            let hub = await draw(Hub(), CGSize(width: layout.hub, height: layout.hub), opaque: false),
+            let hub = await draw(Hub(capped: false), CGSize(width: layout.hub, height: layout.hub), opaque: false),
             let square = await draw(PosterSquare(tape: tape), CGSize(width: 280, height: 280), opaque: true)
         else { return nil }
         let words = [
@@ -181,6 +181,11 @@ private struct PosterScene: View {
         let scale = layout.length / 800
         return ZStack(alignment: .topLeading) {
             if over {
+                // The tops of the poles shine the same way while the cogs turn around them.
+                ForEach([228.5, 571.5], id: \.self) { x in
+                    PoleCap().frame(width: 120 * scale, height: 120 * scale)
+                        .offset(x: (x - 60) * scale, y: (247.5 - 60) * scale)
+                }
                 RegisterMarks().frame(width: 478 * scale, height: 135 * scale)
                     .offset(x: 161 * scale, y: 180 * scale)
             } else {
