@@ -192,17 +192,20 @@ final class LibraryTests: XCTestCase {
         var shelf = try await lib.snapshot()
         XCTAssertEqual(shelf.shows["field"]?.subscribed, false)
         XCTAssertTrue(Ranking.feed(shelf).isEmpty)
-        // One that went into Next and the one in the deck stay, and so does the show.
+        // With one of them in Next or in the deck, the show stays, and its page is still whole.
         try await lib.sample("more-1")
         try await lib.changeQueue(["more-1"], legacy: [])
-        try await lib.lookAway(from: "field", keeping: ["more-2"])
-        let left = try await lib.episodes(show: "field")
-        XCTAssertEqual(Set(left.map(\.id)), ["more-1", "more-2"])
+        try await lib.lookAway(from: "field")
+        var left = try await lib.episodes(show: "field")
+        XCTAssertEqual(left.count, 4)
         shelf = try await lib.snapshot()
         XCTAssertEqual(Ranking.feed(shelf).flatMap(\.visible).map(\.id), ["more-1"])
-        // Undone, and the deck moved on.
         try await lib.changeQueue([], legacy: [])
         try await lib.sample("more-1", false)
+        try await lib.lookAway(from: "field", keeping: ["more-2"])
+        left = try await lib.episodes(show: "field")
+        XCTAssertEqual(left.count, 4)
+        // Nothing came of it.
         try await lib.lookAway(from: "field")
         shelf = try await lib.snapshot()
         XCTAssertTrue(shelf.shows.isEmpty)

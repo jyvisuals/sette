@@ -227,24 +227,21 @@ extension Library {
         try insertEpisode(episode)
     }
 
-    /// It goes again when nobody followed it, except for what was played or put in Next.
+    /// It goes again when nothing came of it: not followed, nothing played and nothing in Next.
     func lookAway(from show: String, keeping: Set<String> = []) throws {
         let db = try connection()
         try db.transaction {
-            guard try db.count("SELECT count(*) FROM shows WHERE id=? AND subscribed=0 AND favorite=0", [.text(show)]) > 0
+            guard try db.count("SELECT count(*) FROM shows WHERE id=? AND subscribed=0 AND favorite=0", [.text(show)]) > 0,
+                try db.count(
+                    """
+                    SELECT count(*) FROM episodes WHERE show=? AND (played>0 OR position>0 OR completed=1 OR sample=1
+                    OR id IN (SELECT episode FROM queue))
+                    """, [.text(show)]) == 0,
+                try !db.fetch("SELECT id FROM episodes WHERE show=?", [.text(show)], { $0.string(0) })
+                    .contains(where: keeping.contains)
             else { return }
-            let untouched = try db.fetch(
-                """
-                SELECT id FROM episodes WHERE show=? AND played=0 AND position=0 AND completed=0 AND sample=0
-                AND id NOT IN (SELECT episode FROM queue)
-                """, [.text(show)]
-            ) { $0.string(0) }
-            for id in untouched where !keeping.contains(id) {
-                try db.execute("DELETE FROM episodes WHERE id=?", [.text(id)])
-            }
-            try db.execute(
-                "DELETE FROM shows WHERE id=? AND NOT EXISTS (SELECT 1 FROM episodes WHERE show=?)",
-                [.text(show), .text(show)])
+            try db.execute("DELETE FROM episodes WHERE show=?", [.text(show)])
+            try db.execute("DELETE FROM shows WHERE id=?", [.text(show)])
         }
     }
 

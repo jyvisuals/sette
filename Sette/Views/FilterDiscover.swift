@@ -451,11 +451,19 @@ struct PreviewView: View {
                     Text(pick.episode.displayTitle).font(pick.show.lettering(.title, .bold))
                     Text(pick.why).font(.handwritten(21, .title3)).foregroundStyle(Color.cream)
                     PickActions(pick: pick, source: source)
-                    Text(Notes.plain(pick.episode.notes)).font(.body).lineSpacing(4)
+                    Text(notes(of: pick)).font(.body).lineSpacing(4).tint(Color.cream)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
             }
         }.navigationTitle("Discover")
+    }
+
+    /// The words of a link, without its address.
+    private func notes(of pick: Pick) -> AttributedString {
+        let (text, links) = NoteWriting.links(in: pick.episode.notes)
+        let notes = NSMutableAttributedString(string: text)
+        for (range, url) in links { notes.addAttribute(.link, value: url, range: range) }
+        return AttributedString(notes)
     }
 }
